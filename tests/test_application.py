@@ -72,6 +72,27 @@ class ApplicationTests(unittest.TestCase):
         response = self.put_state(current['state'], current['revision'])
         self.assertEqual(response.status_code, 200, response.json)
 
+    def test_language_shuffle_flags_independently_control_new_attempt_order(self):
+        current = self.state()
+        session = next(s for s in current['state']['sessions'] if s['type'] == 'language')
+        questions = [dict(question(), id=f'q{i}') for i in range(1, 26)]
+        questions[21]['shuffleQuestion'] = False
+        questions[0]['shuffleChoices'] = False
+        session['questions'] = questions
+        self.assertEqual(self.put_state(current['state'], current['revision']).status_code, 200)
+        with patch('app.secrets.SystemRandom') as rng:
+            rng.return_value.shuffle.side_effect = lambda values: values.reverse()
+            client, _, _ = self.candidate('language', student='GD-SEED')
+        url = '/api/candidate/' + self.tests['language']
+        displayed = client.get(url).json['test']['questions']
+        self.assertEqual(displayed[21]['id'], 'q22')
+        self.assertEqual(displayed[21]['options'], ['Two', 'One'])
+        self.assertEqual(displayed[0]['id'], 'q25')
+        self.assertEqual(displayed[-1]['id'], 'q1')
+        self.assertEqual(displayed[-1]['options'], ['One', 'Two'])
+        self.assertCountEqual([q['id'] for q in displayed], [q['id'] for q in questions])
+        self.assertEqual(client.get(url).json['test']['questions'], displayed)
+
     def test_question_set_word_exports_are_admin_only_and_use_saved_defaults(self):
         current = self.state()
         matching = dict(question('matching', key=[]), id='q2',
