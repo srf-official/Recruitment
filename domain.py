@@ -39,6 +39,11 @@ def questions_validated(items, kind):
         require(q["type"] in FORMATS, "Unsupported question type.")
         q["text"] = clean_text(source.get("text"), 100000, "question")
         require(q["text"], "Question text is required.")
+        if kind in {"aptitude", "language"}:
+            for field in ("shuffleQuestion", "shuffleChoices"):
+                value = source.get(field, True)
+                require(type(value) is bool, "Invalid shuffle setting.")
+                q[field] = value
         if kind == "aptitude":
             difficulty = clean_text(source.get("difficulty", "Medium"), 20, "difficulty") or "Medium"
             require(difficulty in {"Easy", "Medium", "Hard"}, "Choose an Aptitude difficulty level.")
@@ -89,8 +94,11 @@ def public_questions(questions, match_token=None):
         if q['type'] == 'matching':
             require(match_token is not None, 'Matching requires an attempt context.')
             public['leftItems'] = [p['left'] for p in q['pairs']]
-            public['rightChoices'] = sorted([{'id': match_token(q['id'], i), 'label': p['right']}
-                                              for i, p in enumerate(q['pairs'])], key=lambda p: p['id'])
+            choices = [{'id': match_token(q['id'], i), 'label': pair['right']}
+                       for i, pair in enumerate(q['pairs'])]
+            if q.get('shuffleChoices', True):
+                choices.sort(key=lambda choice: choice['id'])
+            public['rightChoices'] = choices
         output.append(public)
     return output
 
