@@ -72,6 +72,24 @@ class ApplicationTests(unittest.TestCase):
         response = self.put_state(current['state'], current['revision'])
         self.assertEqual(response.status_code, 200, response.json)
 
+    def test_default_shuffle_settings_persist_with_legacy_locked_questions(self):
+        with self.app.extensions['store'].transaction() as tx:
+            old = tx.test(self.tests['aptitude'])['questions'][0]
+            del old['shuffleQuestion'], old['shuffleChoices']
+        current = self.state()
+        q = current['state']['questionSets']['language'][0]
+        q.update(shuffleQuestion=False, shuffleChoices=False)
+        response = self.put_state(current['state'], current['revision'])
+        self.assertEqual(response.status_code, 200, response.json)
+        saved = self.state()
+        q = saved['state']['questionSets']['language'][0]
+        self.assertIs(q['shuffleQuestion'], False)
+        self.assertIs(q['shuffleChoices'], False)
+        locked = next(s for s in saved['state']['sessions'] if s['type'] == 'aptitude')
+        self.assertNotIn('shuffleQuestion', locked['questions'][0])
+        locked['questions'][0]['shuffleQuestion'] = False
+        self.assertEqual(self.put_state(saved['state'], saved['revision']).status_code, 400)
+
     def test_language_shuffle_flags_independently_control_new_attempt_order(self):
         current = self.state()
         session = next(s for s in current['state']['sessions'] if s['type'] == 'language')
