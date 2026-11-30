@@ -82,7 +82,13 @@ def update_configuration(tx, incoming):
         if old:
             require(old["driveId"] == did and old["type"] == kind, "A test cannot change drive or type.")
             if tx.all_attempts(sid) or old.get("closedAt"):
-                require(qs == old["questions"], "Questions and marking rules lock when the first candidate starts.")
+                # Older assessments predate both switches. Compare their effective
+                # settings while retaining the original locked question records.
+                locked = old["questions"]
+                comparable = ([{"shuffleQuestion": True, "shuffleChoices": True, **q} for q in locked]
+                              if kind in {"aptitude", "language"} else locked)
+                require(qs == comparable, "Questions and marking rules lock when the first candidate starts.")
+                qs = locked
             require(not old.get("closedAt") or s.get("closedAt"), "A finished test cannot reopen.")
             item = copy.deepcopy(old)
             item["questions"] = qs
