@@ -134,7 +134,7 @@ function setRankKey(item, position) { let q = draftQuestion; q.key = q.key.map(x
     q.key[Number(position)] = item; }
 function removeOption(i) { if (draftQuestion.options.length <= 2)
     return; draftQuestion.options.splice(i, 1); draftQuestion.key = []; drawQuestionEditor(); }
-function saveQuizQuestion() { if (managerReadOnly || managerDrive && driveTests(managerDrive).some(s => s.type === managerType && (s.attempts.length || s.closedAt))) {
+async function saveQuizQuestion() { if (managerReadOnly || managerDrive && driveTests(managerDrive).some(s => s.type === managerType && (s.attempts.length || s.closedAt))) {
     toast('This test has started or finished. Questions are locked.');
     return;
 } let q = draftQuestion, error = ''; q.text = q.text.trim(); if (!q.text)
@@ -154,7 +154,7 @@ else if (q.type === 'ranking' && q.key.some(x => x != null) && (!keyReady(q) || 
 } if (draftIndex < 0)
     managerQuestions().push(q);
 else
-    managerQuestions()[draftIndex] = q; commitManagerQuestions(); save(); draftIndex = -2; refreshQuestionManager(); renderAdmin(); toast('Question saved.'); }
+    managerQuestions()[draftIndex] = q; commitManagerQuestions(); const saved = save(); draftIndex = -2; refreshQuestionManager(); renderAdmin(); if (await saved) toast('Question saved.'); }
 function answerPresent(q, v) { return q.type === 'text' ? !!String(v || '').trim() : Array.isArray(v) ? v.length > 0 : v !== undefined && v !== null && v !== ''; }
 function currentQuiz() { let s = state.sessions.find(s => s.id === candidateSession); return { s, a: s?.attempts.find(a => a.id === currentAttempt) }; }
 function renderCandidate() { let { s, a } = currentQuiz(); if (!s) {
@@ -683,7 +683,7 @@ function save() { if (view === 'candidate') {
 } if (adminBlocked) {
     statusMessage('Unsaved changes. Reload the page before editing further.', true);
     return;
-} adminPending = JSON.parse(JSON.stringify(editableState())); flushAdmin().catch(handleError); }
+} adminPending = JSON.parse(JSON.stringify(editableState())); return flushAdmin().then(() => true, error => { handleError(error); return false; }); }
 async function flushAdmin() { if (adminSaving)
     return adminSaving; adminSaving = (async () => { while (adminPending) {
     let snapshot = adminPending;
