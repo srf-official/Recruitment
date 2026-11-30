@@ -520,19 +520,15 @@ def create_app(settings=None):
             question_order = [q['id'] for q in test['questions']]
             option_order = {}
             rng = secrets.SystemRandom()
-            if test['type'] == 'aptitude':
-                rng.shuffle(question_order)
-                shuffle_options = set(question_order)
-            elif test['type'] == 'language':
-                language_count = min(20, len(question_order))
-                first_questions = question_order[:language_count]
-                rng.shuffle(first_questions)
-                question_order = first_questions + question_order[language_count:]
-                shuffle_options = set(first_questions)
-            else:
-                shuffle_options = set()
-            for q in test['questions']:
-                if q['id'] in shuffle_options and q.get('options') and q['type'] in {'single', 'multiple', 'boolean', 'ranking'}:
+            if test['type'] in {'aptitude', 'language'}:
+                slots = [i for i, q in enumerate(test['questions']) if q.get('shuffleQuestion', True)]
+                movable = [question_order[i] for i in slots]
+                rng.shuffle(movable)
+                for i, question_id in zip(slots, movable):
+                    question_order[i] = question_id
+                for q in test['questions']:
+                    if not q.get('shuffleChoices', True) or q['type'] not in {'single', 'multiple', 'boolean', 'ranking'}:
+                        continue
                     permutation = list(range(len(q['options'])))
                     rng.shuffle(permutation)
                     option_order[q['id']] = permutation
