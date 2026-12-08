@@ -185,7 +185,7 @@ function renderCandidate() { let { s, a } = currentQuiz(); if (!s) {
     app.innerHTML = candidateHeader(s, null) + `<main class="candidate-main"><section class="entry card"><div class="card-body"><span class="chip">${typeInfo(s.type).name}</span><h1>Ready to begin?</h1><p>${esc(s.name)}</p><div class="notice">${s.questionCount || qs.length} questions · ${durationMinutes(s)} minutes from your own start. The administrator can end the test at any time. ${s.type === 'sales' ? 'Type your answers. Maximum 500 words per response.' : s.type === 'prompt' ? 'Your response is evaluated separately.' : 'Unanswered questions score 0.'}</div><form id="entryForm">${firstRound(s.type) ? '<div class="field"><label for="candidateName">Full name</label><input id="candidateName" required maxlength="100"></div>' : ''}<div class="field"><label for="studentId">Student ID</label><input id="studentId" required maxlength="60"></div><button class="primary" type="submit">Start test →</button></form></div></section></main>`;
     document.querySelector('#entryForm').onsubmit = startCandidate;
     return;
-} quizIndex = Math.min(quizIndex, qs.length - 1); let q = qs[quizIndex]; app.innerHTML = candidateHeader(s, a) + `<main class="candidate-main"><div class="row between" style="margin-bottom:20px"><div><h1 style="font-size:24px">${typeInfo(s.type).name}</h1><p class="sub">${esc(s.name)}</p></div><div>${esc(a.name)} · ${esc(a.studentId)}</div></div><div class="quiz-layout"><section class="card"><div class="card-head"><h2>Question ${quizIndex + 1} of ${qs.length}</h2><span class="chip">${FORMATS[q.type]}</span></div><div class="card-body"><article class="question-item" style="margin:0">${questionContext(q)}${formattedQuestion(q)}${writtenTest(s.type) ? '' : `<p class="sub">Correct +${q.correctScore} · Wrong ${q.wrongScore} · Unanswered 0${q.type === 'text' ? ' · Manually reviewed' : ''}</p>`}${s.type === 'sales' ? salesAnswer(a.responses?.[q.id]) : candidateQuestion(q, a.responses?.[q.id])}</article><div class="row between" style="margin-top:20px"><button ${quizIndex === 0 ? 'disabled' : ''} onclick="quizIndex--;render()">← Previous</button><button ${quizIndex === qs.length - 1 ? 'disabled' : ''} onclick="quizIndex++;render()">Next →</button></div></div></section><section class="card quiz-side"><div class="timerbox"><div class="time-label">YOUR TIME REMAINING</div><div class="time" data-clock="${a.id}">${clock(timeLeft(a))}</div></div><div class="card-body"><b>Question navigator</b><p id="answeredCount" class="sub" style="margin-top:8px">${qs.filter(q => answerPresent(q, a.responses?.[q.id])).length} of ${qs.length} answered</p><div class="quiz-nav">${qs.map((x, i) => `<button class="${i === quizIndex ? 'current' : answerPresent(x, a.responses?.[x.id]) ? 'answered' : ''}" onclick="quizIndex=${i};render()">${i + 1}</button>`).join('')}</div><button class="primary" style="width:100%;margin-top:20px" onclick="confirmSubmit()">Submit test</button></div></section></div></main>`; }
+} quizIndex = Math.min(quizIndex, qs.length - 1); let q = qs[quizIndex]; const maths = s.type === 'sales' && salesMathsParts(q); app.innerHTML = candidateHeader(s, a) + `<main class="candidate-main"><div class="row between" style="margin-bottom:20px"><div><h1 style="font-size:24px">${typeInfo(s.type).name}</h1><p class="sub">${esc(s.name)}</p></div><div>${esc(a.name)} · ${esc(a.studentId)}</div></div><div class="quiz-layout"><section class="card"><div class="card-head"><h2>Question ${quizIndex + 1} of ${qs.length}</h2><span class="chip">${FORMATS[q.type]}</span></div><div class="card-body"><article class="question-item" style="margin:0">${questionContext(q)}${formattedQuestion(maths ? {...q, text: maths.stem} : q)}${writtenTest(s.type) ? '' : `<p class="sub">Correct +${q.correctScore} · Wrong ${q.wrongScore} · Unanswered 0${q.type === 'text' ? ' · Manually reviewed' : ''}</p>`}${maths ? salesMathsTable(maths.parts, a.responses?.[q.id]) : s.type === 'sales' ? salesAnswer(a.responses?.[q.id]) : candidateQuestion(q, a.responses?.[q.id])}</article><div class="row between" style="margin-top:20px"><button ${quizIndex === 0 ? 'disabled' : ''} onclick="quizIndex--;render()">← Previous</button><button ${quizIndex === qs.length - 1 ? 'disabled' : ''} onclick="quizIndex++;render()">Next →</button></div></div></section><section class="card quiz-side"><div class="timerbox"><div class="time-label">YOUR TIME REMAINING</div><div class="time" data-clock="${a.id}">${clock(timeLeft(a))}</div></div><div class="card-body"><b>Question navigator</b><p id="answeredCount" class="sub" style="margin-top:8px">${qs.filter(q => answerPresent(q, a.responses?.[q.id])).length} of ${qs.length} answered</p><div class="quiz-nav">${qs.map((x, i) => `<button class="${i === quizIndex ? 'current' : answerPresent(x, a.responses?.[x.id]) ? 'answered' : ''}" onclick="quizIndex=${i};render()">${i + 1}</button>`).join('')}</div><button class="primary" style="width:100%;margin-top:20px" onclick="confirmSubmit()">Submit test</button></div></section></div></main>`; }
 function setQuizResponse(value) { let { s, a } = currentQuiz(); if (!a || a.submittedAt || s.closedAt) {
     render();
     return;
@@ -1054,6 +1054,41 @@ function generateTest(driveId, type) { let d = state.drives.find(d => d.id === d
     toast('Add questions using Update questions before generating a test link.');
     return;
 } dialog('Generate ' + typeInfo(type).name + ' link', `<p><b>${esc(d.name)}</b></p><p class="sub">Each candidate receives ${durationMinutes(type)} minutes from their own start. Questions lock when the first candidate starts.</p><div class="field"><label for="testAvailableAt">Test activation date and time (India · IST)</label><input id="testAvailableAt" type="datetime-local" required value="${scheduleInputNow()}"><small>Candidates can open the link early, but can only begin from this time. Each candidate’s timer starts when they begin.</small></div>`, `<button onclick="modal.close()">Cancel</button><button class="primary" onclick="createTest('${driveId}','${type}')">Generate test link</button>`); }
+function salesMathsParts(q) {
+    if (q.id !== 'sales-maths-v2') return null;
+    const [stem, ...parts] = q.text.split(/\r?\n(?=\([abc]\)\s)/);
+    return parts.length === 3 ? {stem, parts} : null;
+}
+// Keep one readable answer for existing reports and Excel. Indent continuation
+// lines so a typed "(b)" or "(c)" cannot be confused with the next row.
+function salesMathsValues(value = '') {
+    const match = value.match(/^\(a\) ([\s\S]*?)\n\(b\) ([\s\S]*?)\n\(c\)(?: ([\s\S]*))?$/);
+    return match ? match.slice(1).map(v => (v || '').replace(/\n\t/g, '\n')) : [value, '', ''];
+}
+function salesMathsTable(parts, value) {
+    const answers = salesMathsValues(value);
+    return '<table class="sales-maths"><thead><tr><th scope="col">Question</th><th scope="col">Your answer</th></tr></thead><tbody>' +
+        parts.map((part, i) => `<tr><th scope="row"><label for="maths-${i}">${esc(part)}</label></th>
+            <td><textarea id="maths-${i}" rows="3" aria-describedby="salesCount" oninput="saveSalesMaths(${i})">&#10;${esc(answers[i])}</textarea></td></tr>`).join('') +
+        '</tbody></table><p class="sub" id="salesCount" role="status">' + words(answers.join(' ')) + ' words · Maximum 500 words</p>';
+}
+function saveSalesMaths(index) {
+    const {s, a} = currentQuiz(), q = s.questions[quizIndex];
+    const inputs = [0, 1, 2].map(i => document.querySelector('#maths-' + i));
+    const answers = inputs.map(input => input.value);
+    const total = words(answers.join(' '));
+    const value = total ? answers.map((v, i) => '(' + 'abc'[i] + ') ' + v.replace(/\n/g, '\n\t')).join('\n') : '';
+    const count = document.querySelector('#salesCount');
+    if (total > 550 || value.length > 32767) {
+        inputs[index].value = salesMathsValues(a.responses?.[q.id])[index];
+        count.textContent = 'That edit exceeded the response limit. Your previous answer is retained.';
+        return;
+    }
+    setQuizResponse(value || undefined);
+    count.textContent = total + ' words · Maximum 500 words' + (total > 500 ? ' · Please shorten your answer.' : '');
+    document.querySelector('#answeredCount').textContent =
+        s.questions.filter(item => answerPresent(item, a.responses[item.id])).length + ' of ' + s.questions.length + ' answered';
+}
 function salesAnswer(value = '') {
     return `<label for="salesAnswer">Your response</label>
         <textarea id="salesAnswer" rows="10" maxlength="32767" aria-describedby="salesCount"

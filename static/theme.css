@@ -406,3 +406,9 @@ button.candidate-review-action:hover{background:#ddd5f2;border-color:#b2a0d7}
 #qaForm td{overflow-wrap:anywhere}
 #qaForm input{min-width:85px;max-width:140px}
 #qaForm input:disabled{opacity:1;color:var(--ink);background:#f4f7f7}
+
+table.sales-maths{width:100%;table-layout:fixed;white-space:normal;margin-top:16px}
+.sales-maths th,.sales-maths td{padding:12px;vertical-align:top;border:1px solid #dce8eb}
+.sales-maths tbody th{background:white;text-transform:none;letter-spacing:normal;text-align:left}
+.sales-maths tbody label{font-size:14px;font-weight:400;line-height:1.55;overflow-wrap:anywhere}
+.sales-maths textarea{width:100%;min-width:0;min-height:80px;resize:vertical}

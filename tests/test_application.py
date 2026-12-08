@@ -72,6 +72,19 @@ class ApplicationTests(unittest.TestCase):
         response = self.put_state(current['state'], current['revision'])
         self.assertEqual(response.status_code, 200, response.json)
 
+    def test_sales_defaults_upgrade_once_and_leave_issued_tests_alone(self):
+        from store import Transaction
+        old = [question('text')]
+        state = {'drives': [], 'sessions': [{'questions': old}], 'questionSets': {'sales': old}}
+        tx = Transaction(None, state, 10)
+        self.assertEqual(tx.next_version(), 11)
+        self.assertEqual(state['sessions'][0]['questions'], old)
+        self.assertEqual(state['previousSalesDefaultsV1'], old)
+        self.assertIn('(c) Your manager', state['questionSets']['sales'][0]['text'])
+        state['questionSets']['sales'][0]['text'] = 'Admin edit'
+        self.assertEqual(Transaction(None, state, 11).next_version(), 11)
+        self.assertEqual(state['questionSets']['sales'][0]['text'], 'Admin edit')
+
     def test_sales_drive_written_assessment_and_marks_round_trip(self):
         headers = {'X-CSRF-Token': self.csrf}
         current = self.state()
@@ -109,6 +122,8 @@ class ApplicationTests(unittest.TestCase):
             payload = {'sequence': 1, 'responses': answers, 'submit': True}
             self.assertEqual(client.post(url + '/answer', json=payload, headers=token).status_code, 400)
             answers[questions[1]['id']] = 'word ' * 550
+            if student == 'B2':
+                answers[questions[0]['id']] = '(a) 10\n(b) 2.5%\n(c) ' + 'word ' * 548
             result = client.post(url + '/answer', json=payload, headers=token)
             self.assertEqual(result.status_code, 200, result.json)
             self.assertNotIn('salesScore', result.json['test']['attempts'][0])
@@ -124,6 +139,7 @@ class ApplicationTests(unittest.TestCase):
         self.assertEqual(sheet.max_row, 3)
         self.assertEqual(sheet['D2'].data_type, 's')
         self.assertEqual(sheet['D2'].value, '=written answer')
+        self.assertTrue(sheet['D3'].value.startswith('(a) 10\n(b) 2.5%\n(c) word'))
         self.assertIsNone(sheet['I2'].value)
 
         def upload():
