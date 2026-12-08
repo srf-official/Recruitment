@@ -63,6 +63,8 @@ def update_configuration(tx, incoming):
         item["questionSets"] = {kind: questions_validated(qs, kind) for kind, qs in sets.items()}
         if old and isinstance(old.get("gd"), dict):
             item["gd"] = copy.deepcopy(old["gd"])
+        if old and "qaScores" in old:
+            item["qaScores"] = copy.deepcopy(old["qaScores"])
         if old and isinstance(old.get("finalDecisions"), dict):
             item["finalDecisions"] = copy.deepcopy(old["finalDecisions"])
         output_drives.append(item)
@@ -76,9 +78,10 @@ def update_configuration(tx, incoming):
         test_ids.add(sid)
         require((did, kind) not in combinations, "Only one link per test type is allowed in each drive.")
         combinations.add((did, kind))
-        first_round = "sales" if by_drive[did]["role"] == "sales" else "aptitude"
-        require(kind in (first_round, "language", "prompt"), "This test does not match the drive’s job role.")
         old = old_tests.get(sid)
+        allowed = {"sales"} if by_drive[did]["role"] == "sales" else {"aptitude", "language", "prompt"}
+        # Previously issued links remain part of the drive's saved history.
+        require(old is not None or kind in allowed, "This test does not match the drive’s job role.")
         available_at = s.get("availableAt", old.get("availableAt") if old else None)
         require(available_at is None or type(available_at) is int and 0 <= available_at <= 4102444800000,
                 "Invalid test activation date and time.")

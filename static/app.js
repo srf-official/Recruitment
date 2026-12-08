@@ -69,7 +69,7 @@ function writtenTest(type) {
 function roleName(drive) {
     return drive.role === 'sales' ? 'Sales Consultant' : 'Analytics Consultant';
 }
-function driveList() { let drives = state.drives.filter(d => d.name.toLowerCase().includes(filterName.toLowerCase()) && (filterStatus === 'all' || driveStatus(d) === filterStatus)); return drives.length ? drives.slice().sort((a, b) => b.createdAt - a.createdAt).map(d => `<details class="drive" ${expandedDrive === d.id ? 'open' : ''} ontoggle="if(this.open)expandedDrive='${d.id}'"><summary><span class="drive-folder-icon">${uiIcon('college')}</span><div class="drive-summary"><b>${esc(d.name)}</b><small>${roleName(d)} · Created ${date(d.createdAt)} · ${driveTests(d.id).length} of 3 test links generated</small></div>${badge(driveStatus(d))}</summary><div class="drive-tests"><section class="drive-members-panel"><div><h3>Drive members</h3><p class="sub">${(d.members||[]).length ? (d.members||[]).map(esc).join(', ') : 'Add members to assign GD evaluators and interviewers.'}</p></div><button class="small" onclick="manageDriveMembers('${d.id}')">＋ Add members</button></section><div class="drive-assessments-heading"><h3>Assessments</h3><small>4 stages</small></div>${testRow(d, typeInfo(d.role === 'sales' ? 'sales' : 'aptitude'))}${gdRow(d)}${TYPES.filter(t => !firstRound(t.id)).map(t => testRow(d, t)).join('')}<div class="drive-actions"><div class="drive-controls-label"><b>Drive controls</b><small>Actions apply to the entire recruitment drive.</small></div>${!d.finishedAt ? `<button class="danger drive-action-end" onclick="confirmEndDrive('${d.id}')">End drive</button>` : ''}<button class="danger drive-action-delete" onclick="confirmDeleteDrive('${d.id}')">Delete drive</button></div></div></details>`).join('') : '<div class="empty card"><strong>No matching drives</strong>Change your filters or start a new drive.</div>'; }
+function driveList() { let drives = state.drives.filter(d => d.name.toLowerCase().includes(filterName.toLowerCase()) && (filterStatus === 'all' || driveStatus(d) === filterStatus)); return drives.length ? drives.slice().sort((a, b) => b.createdAt - a.createdAt).map(d => `<details class="drive" ${expandedDrive === d.id ? 'open' : ''} ontoggle="if(this.open)expandedDrive='${d.id}'"><summary><span class="drive-folder-icon">${uiIcon('college')}</span><div class="drive-summary"><b>${esc(d.name)}</b><small>${roleName(d)} · Created ${date(d.createdAt)} · ${d.role === 'sales' ? (driveTests(d.id).some(t => t.type === 'sales') ? 'Sales Aptitude link generated' : 'Sales Aptitude link pending') : driveTests(d.id).length + ' of 3 test links generated'}</small></div>${badge(driveStatus(d))}</summary><div class="drive-tests"><section class="drive-members-panel"><div><h3>Drive members</h3><p class="sub">${(d.members||[]).length ? (d.members||[]).map(esc).join(', ') : 'Add members to assign GD evaluators and interviewers.'}</p></div><button class="small" onclick="manageDriveMembers('${d.id}')">＋ Add members</button></section><div class="drive-assessments-heading"><h3>Assessments</h3><small>${d.role === 'sales' ? 3 : 4} stages</small></div>${testRow(d, typeInfo(d.role === 'sales' ? 'sales' : 'aptitude'))}${gdRow(d)}${d.role === 'sales' ? qaRow(d) : TYPES.filter(t => !firstRound(t.id)).map(t => testRow(d, t)).join('')}<div class="drive-actions"><div class="drive-controls-label"><b>Drive controls</b><small>Actions apply to the entire recruitment drive.</small></div>${!d.finishedAt ? `<button class="danger drive-action-end" onclick="confirmEndDrive('${d.id}')">End drive</button>` : ''}<button class="danger drive-action-delete" onclick="confirmDeleteDrive('${d.id}')">Delete drive</button></div></div></details>`).join('') : '<div class="empty card"><strong>No matching drives</strong>Change your filters or start a new drive.</div>'; }
 async function importAptitudeResults(driveId, input) {
     let file = input.files?.[0];
     if (!file) return;
@@ -103,7 +103,7 @@ function manageDriveMembers(id) {
 }
 function scheduleDate(value) { return new Intl.DateTimeFormat('en-IN',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Kolkata'}).format(new Date(value))+' IST'; }
 function scheduleInputNow() { return new Date(serverNow()+330*60000).toISOString().slice(0,16); }
-function startDrive() { dialog('Start a drive', `<p class="sub">Create a dedicated section for a college or recruitment round.</p><form id="driveForm"><div class="field"><label for="driveRole">Job role</label><select class="type-select" id="driveRole" required autofocus><option value="" selected disabled>Choose a job role</option><option value="analytics">Analytics Consultant</option><option value="sales">Sales Consultant</option></select></div><div class="field"><label for="driveName">Drive name</label><input id="driveName" required maxlength="120" placeholder="e.g. ABC College · 2026"><small>Each drive has separate links and responses for all three tests.</small></div><div class="field"><label for="driveMembers">Drive members</label><textarea id="driveMembers" rows="4" placeholder="Enter one member name per line"></textarea><small>These names will be available for GD evaluator and interviewer assignment.</small></div></form>`, `<button onclick="modal.close()">Cancel</button><button class="primary" type="submit" form="driveForm">Create drive</button>`); document.querySelector('#driveForm').onsubmit = async e => { e.preventDefault(); let name = document.querySelector('#driveName').value.trim(); let members = [...new Set(document.querySelector('#driveMembers').value.split(/[\n,;]+/).map(value => value.trim()).filter(Boolean))]; if (!name)
+function startDrive() { dialog('Start a drive', `<p class="sub">Create a dedicated section for a college or recruitment round.</p><form id="driveForm"><div class="field"><label for="driveRole">Job role</label><select class="type-select" id="driveRole" required autofocus><option value="" selected disabled>Choose a job role</option><option value="analytics">Analytics Consultant</option><option value="sales">Sales Consultant</option></select></div><div class="field"><label for="driveName">Drive name</label><input id="driveName" required maxlength="120" placeholder="e.g. ABC College · 2026"><small>Each drive has its own assessments and candidate records.</small></div><div class="field"><label for="driveMembers">Drive members</label><textarea id="driveMembers" rows="4" placeholder="Enter one member name per line"></textarea><small>These names will be available for GD evaluator and interviewer assignment.</small></div></form>`, `<button onclick="modal.close()">Cancel</button><button class="primary" type="submit" form="driveForm">Create drive</button>`); document.querySelector('#driveForm').onsubmit = async e => { e.preventDefault(); let name = document.querySelector('#driveName').value.trim(); let members = [...new Set(document.querySelector('#driveMembers').value.split(/[\n,;]+/).map(value => value.trim()).filter(Boolean))]; if (!name)
     return; if (state.drives.some(d => d.name.toLowerCase() === name.toLowerCase())) {
     toast('A drive with this name already exists. Choose a distinct name.');
     return;
@@ -299,6 +299,7 @@ function confirmDeleteDrive(id) { let d=state.drives.find(x=>x.id===id); if(!d)r
 async function deleteDrive(id) { try { await api('/api/admin/drives/'+id+'/delete','POST',{confirm:true}); await reloadAdmin(); expandedDrive=null; modal.close(); renderAdmin(); toast('Drive and associated data deleted.'); } catch(e) { handleError(e); } }
 function gdSource(driveId) {
     const tests = driveTests(driveId);
+    if (state.drives.find(d => d.id === driveId)?.role === 'sales') return tests.find(s => s.type === 'sales');
     const language = tests.find(s => s.type === 'language' && (s.shortlistAppliedAt || s.attempts?.some(a => a.shortlisted)));
     return language || tests.find(s => firstRound(s.type));
 }
@@ -310,6 +311,70 @@ function gdShortlistedRoster(driveId) {
     }
     return [...selected.entries()].sort((a, b) => a[1].name.localeCompare(b[1].name) || a[1].studentId.localeCompare(b[1].studentId));
 }
+function qaCandidates(drive) {
+    const gd = drive.gd || {};
+    const assigned = new Set((gd.pools || []).flatMap(pool => pool.members));
+    return Object.entries(gd.candidates || {})
+        .filter(([key]) => assigned.has(key) && gd.scores?.[key]?.shortlisted === true)
+        .map(([key, person]) => ({
+            key, name: person.name, studentId: person.studentId,
+            score: Number.isFinite(drive.qaScores?.[key]) ? drive.qaScores[key] : null
+        }))
+        .sort((a, b) => a.name.localeCompare(b.name) || a.studentId.localeCompare(b.studentId));
+}
+
+function qaRow(drive) {
+    const rows = qaCandidates(drive);
+    const marked = rows.filter(row => row.score !== null).length;
+    const summary = rows.length ? marked + ' of ' + rows.length + ' recommended candidates evaluated'
+        : 'Recommend at least one candidate in Group Discussion to open the form.';
+    return `<section class="test-row"><div class="row between"><div><h3>Q/A</h3><p>${summary}</p></div>
+        <button class="primary small" onclick="openQaForm('${drive.id}')">Open evaluation form</button></div></section>`;
+}
+
+async function openQaForm(id) {
+    try {
+        await reloadAdmin();
+        const drive = state.drives.find(d => d.id === id);
+        if (drive?.role !== 'sales') return toast('Choose a Sales Consultant drive.');
+        const rows = qaCandidates(drive);
+        if (!rows.length) return toast('Recommend at least one candidate in GD and save the pool first.');
+        const body = rows.map((row, i) => `<tr>
+            <td title="Student ID · ${esc(row.studentId)}">${esc(row.name)}</td>
+            <td><input id="qa-${i}" type="number" min="0" step="any" value="${row.score ?? ''}"
+                aria-label="Q/A marks for ${esc(row.name)} · ${esc(row.studentId)}"></td></tr>`).join('');
+        dialog('Q/A evaluation', `<p class="sub">${esc(drive.name)} · Recommended by GD</p>
+            <form id="qaForm"><table><thead><tr><th>Candidate name</th><th>Marks</th></tr></thead>
+            <tbody>${body}</tbody></table><p class="inline-error" id="qaError" role="alert"></p></form>`,
+            '<button onclick="modal.close()">Cancel</button><button class="primary" type="submit" form="qaForm" id="saveQa">Save marks</button>');
+        const form = document.querySelector('#qaForm');
+        form.onsubmit = async event => {
+            event.preventDefault();
+            const changes = new Map();
+            rows.forEach((row, i) => {
+                const input = form.querySelector('#qa-' + i);
+                const score = input.value === '' ? null : input.valueAsNumber;
+                if (score !== row.score) changes.set(row.key, {previous: row.score, score});
+            });
+            if (!changes.size) return modal.close();
+            const button = document.querySelector('#saveQa');
+            button.disabled = true;
+            form.querySelectorAll('input').forEach(input => input.disabled = true);
+            try {
+                await api('/api/admin/drives/' + id + '/qa-scores', 'POST', {changes: Object.fromEntries(changes)});
+                await reloadAdmin();
+                if (form.isConnected) modal.close();
+                renderAdmin();
+                toast('Q/A marks saved.');
+            } catch (error) {
+                form.querySelectorAll('input').forEach(input => input.disabled = false);
+                form.querySelector('#qaError').textContent = error.message;
+                button.disabled = false;
+            }
+        };
+    } catch (error) { handleError(error); }
+}
+
 function gdRow(d) {
     let count = d.gd?.pools?.reduce((n, p) => n + p.members.length, 0), complete = gdComplete(d), source = gdSource(d.id);
     return `<section class="test-row gd-row"><div class="row between"><div><h3>Group Discussion (GD)</h3>${d.gd ? `<p>${count} shortlisted candidates · ${d.gd.pools.length} pools · requested pool size ${d.gd.poolSize} · ${complete ? 'Evaluations complete' : 'Evaluation in progress'}</p>` : ''}</div><div class="row">${badge(d.gd ? complete ? 'Finished' : 'Live' : 'Not started')}</div></div>${d.gd ? `<button class="primary small" onclick="openGdPools('${d.id}')">Open pools</button> <button class="small" onclick="askPoolSize('${d.id}')">Rebuild pools</button>` : `<button class="primary small" ${!source || d.finishedAt ? 'disabled' : ''} onclick="askPoolSize('${d.id}')">Generate pools</button>${!source && d.role === 'sales' ? '<small class="sub">Create a Sales Aptitude test first.</small>' : !source ? '<small class="sub">Import Aptitude results or create an Aptitude test first.</small>' : ''}`}</section>`;
@@ -411,12 +476,14 @@ async function saveGdPool(id,pi,button){
     button.disabled=true;
     const controls=[...(button.closest?.('.gd-pool')?.querySelectorAll('input,select,button')||[])];const disabledBefore=controls.map(el=>el.disabled);controls.forEach(el=>el.disabled=true);
     try{const result=await api('/api/admin/drives/'+id+'/gd/pool-scores','POST',{poolIndex:pi,...draft});
-        state.drives.find(d=>d.id===id).gd=result.gd;delete gdPoolDrafts[`${id}:${pi}`];
+        state.drives.find(d=>d.id===id).gd=result.gd;
+        if (state.drives.find(d=>d.id===id).role === 'sales') renderAdmin();
+        delete gdPoolDrafts[`${id}:${pi}`];
         const scroll=document.querySelector('.gd-pools')?.scrollTop||0;modal.innerHTML=gdMarkup(state.drives.find(d=>d.id===id));
         const el=document.querySelector('.gd-pools');if(el)el.scrollTop=scroll;toast('Pool scores and recommendations saved.');
     }catch(e){controls.forEach((el,i)=>el.disabled=disabledBefore[i]);button.disabled=false;handleError(e);}
 }
-function questionOverview() { const importAction = `<label class="import-question-action">Import question sets<input type="file" accept="application/json,.json" onchange="importQuestionFile(this)"></label>`; return heading('Question overview', 'Manage the default question sets for your recruitment drives.', importAction) + `<div class="notice">Analytics Consultant drives start with Aptitude. Sales Consultant drives start with Sales Aptitude. Both roles can continue to Group Discussion, Language & Reasoning and Prompt Engineering.</div><div class="ready-grid question-banks">${TYPES.map(t => { let qs = state.questionSets[t.id], minutes = Number(state.durations?.[t.id] || durationMinutes(t.id)); return `<section class="card"><div class="card-body"><span class="chip">${qs.length} questions</span><h3>${t.name}</h3><p>${t.id === 'language' ? '20 Language Proficiency + 5 Data Interpretation questions' : t.description}</p><div class="duration-editor"><label for="duration-${t.id}">Test time (minutes)</label><div class="row"><input id="duration-${t.id}" type="number" min="1" max="180" step="1" value="${minutes}" aria-label="${t.name} timer in minutes"><button class="small" onclick="saveDuration('${t.id}')">Save time</button></div></div>${writtenTest(t.id) ? '<div class="bank-summary">Separate evaluation</div>' : `<div class="bank-summary">${qs.filter(keyReady).length} answer keys · ${qs.filter(q => q.type === 'text').length} written responses</div>`}<div class="row"><button class="primary small" onclick="openQuestionManager('${t.id}')">Update questions</button><button class="small" ${qs.length ? '' : 'disabled'} onclick="serverDownload('/api/admin/question-sets/${t.id}/export', '${t.name} Question Set.docx')">Export question set</button></div></div></section>`; }).join('')}</div>`; }
+function questionOverview() { const importAction = `<label class="import-question-action">Import question sets<input type="file" accept="application/json,.json" onchange="importQuestionFile(this)"></label>`; return heading('Question overview', 'Manage the default question sets for your recruitment drives.', importAction) + `<div class="notice">Analytics Consultant drives start with Aptitude. Sales Consultant drives start with Sales Aptitude. Both roles include Group Discussion. Sales drives continue to a Q/A evaluation. Language & Reasoning and Prompt Engineering are available for Analytics drives.</div><div class="ready-grid question-banks">${TYPES.map(t => { let qs = state.questionSets[t.id], minutes = Number(state.durations?.[t.id] || durationMinutes(t.id)); return `<section class="card"><div class="card-body"><span class="chip">${qs.length} questions</span><h3>${t.name}</h3><p>${t.id === 'language' ? '20 Language Proficiency + 5 Data Interpretation questions' : t.description}</p><div class="duration-editor"><label for="duration-${t.id}">Test time (minutes)</label><div class="row"><input id="duration-${t.id}" type="number" min="1" max="180" step="1" value="${minutes}" aria-label="${t.name} timer in minutes"><button class="small" onclick="saveDuration('${t.id}')">Save time</button></div></div>${writtenTest(t.id) ? '<div class="bank-summary">Separate evaluation</div>' : `<div class="bank-summary">${qs.filter(keyReady).length} answer keys · ${qs.filter(q => q.type === 'text').length} written responses</div>`}<div class="row"><button class="primary small" onclick="openQuestionManager('${t.id}')">Update questions</button><button class="small" ${qs.length ? '' : 'disabled'} onclick="serverDownload('/api/admin/question-sets/${t.id}/export', '${t.name} Question Set.docx')">Export question set</button></div></div></section>`; }).join('')}</div>`; }
 function saveDuration(type) { let input = document.getElementById('duration-' + type), minutes = Number(input?.value); if (!Number.isInteger(minutes) || minutes < 1 || minutes > 180) { toast('Enter a whole number from 1 to 180 minutes.'); return; } state.durations[type] = minutes; state.sessions.forEach(s => { if (s.type === type && !s.closedAt && !(s.attempts || []).length) s.durationMinutes = minutes; }); save(); render(); toast('Test time updated. It applies to candidates who start a test using this setting.'); }
 async function createTest(driveId, type) {
     const input=document.querySelector('#testAvailableAt');
@@ -1121,7 +1188,8 @@ function updateFinalDriveList() { document.querySelector('#finalDriveList').inne
 function gdRecommendation(scores, assigned) { return assigned?scores?.shortlisted===true:null; }
 function combinedDriveScores(driveId) {
  let candidates=new Map(),drive=state.drives.find(d=>d.id===driveId);
- for(const [key,member] of Object.entries(drive?.gd?.candidates||{})){const scores=drive.gd.scores?.[key]||{};candidates.set(key,{name:member.name,studentId:member.studentId,latest:-1,gdScore:Number.isFinite(scores.total)?scores.total:null,gdRecommended:gdRecommendation(scores,(drive.gd.pools||[]).some(p=>p.members.includes(key)))});}
+ const qaScores = new Map(drive?.role === 'sales' ? qaCandidates(drive).map(row => [row.key, row.score]) : []);
+ for(const [key,member] of Object.entries(drive?.gd?.candidates||{})){const scores=drive.gd.scores?.[key]||{};candidates.set(key,{name:member.name,studentId:member.studentId,latest:-1,qaScore:qaScores.get(key) ?? null,gdScore:Number.isFinite(scores.total)?scores.total:null,gdRecommended:gdRecommendation(scores,(drive.gd.pools||[]).some(p=>p.members.includes(key)))});}
  for(let test of state.sessions.filter(x=>x.driveId===driveId))for(let attempt of test.attempts||[]){let key=attempt.studentId.normalize('NFKC').toLowerCase(),row=candidates.get(key);if(!row){row={name:attempt.name,studentId:attempt.studentId,latest:-1,gdScore:null,gdRecommended:null};candidates.set(key,row);}if((attempt.startedAt||0)>=row.latest){row.name=attempt.name;row.studentId=attempt.studentId;row.latest=attempt.startedAt||0;}const stage=firstRound(test.type)?'aptitude':test.type;if(!['aptitude','language','prompt'].includes(stage))continue;let old=row[stage];if(!old||(attempt.startedAt||0)>(old.attempt.startedAt||0)||((attempt.startedAt||0)===(old.attempt.startedAt||0)&&attempt.id>old.attempt.id))row[stage]={test,attempt};}
  return [...candidates.values()].map(row=>{let d=drive?.finalDecisions?.[row.studentId.normalize('NFKC').toLowerCase()]||{};return {...row,aptitudeScore:finalScoreValue(row.aptitude),languageScore:finalLanguagePart(row.language,0),reasoningScore:finalLanguagePart(row.language,1),promptScore:row.prompt?.attempt.promptScore??null,interviewShortlisted:d.interviewShortlisted===true,interviewRemarks:d.interviewRemarks||'',interviewer:d.interviewer||'',interviewComments:d.interviewComments||'',gdEvaluator:drive?.gd?.pools?.find(p=>p.members.includes(row.studentId.normalize('NFKC').toLowerCase()))?.evaluatorName||'',interviewSaved:Object.prototype.hasOwnProperty.call(d,'interviewShortlisted'),outcomeSaved:Object.prototype.hasOwnProperty.call(d,'outcome'),outcome:d.outcome||'none'};}).sort((a,b)=>a.name.localeCompare(b.name)||a.studentId.localeCompare(b.studentId));
 }
@@ -1129,11 +1197,11 @@ function finalLanguagePart(result,index) { return result?.attempt.submittedAt?la
 function finalScoreValue(result) { return result?.attempt.submittedAt?gradeAttempt(result.test,result.attempt).total:null; }
 function finalScoreCell(result) { if(!result)return '—';if(!result.attempt.submittedAt)return 'In progress';let score=gradeAttempt(result.test,result.attempt);if(result.test.type==='sales')return score.total ?? 'Awaiting marks';return score.total+(score.pending?'<small>'+score.pending+' pending · provisional</small>':'');}
 function finalValue(row,key) { if(key==='aptitudeShortlisted')return row.aptitude?.attempt.shortlisted?'Yes':'No';if(key==='gdRecommended')return row.gdRecommended==null?'':row.gdRecommended?'Yes':'No';if(key==='interviewShortlisted')return row.interviewSaved===false?'Choose':row.interviewShortlisted?'Yes':'No';if(key==='outcome')return ({none:'None',selected:'Selected','on-hold':'On hold',rejected:'Rejected'}[row.outcome]||'None');return row[key]==null?'—':String(row[key]); }
-const FINAL_NUMBER_KEYS = new Set(['aptitudeScore', 'gdScore', 'languageScore', 'reasoningScore', 'promptScore']);
+const FINAL_NUMBER_KEYS = new Set(['aptitudeScore', 'gdScore', 'qaScore', 'languageScore', 'reasoningScore', 'promptScore']);
 const FINAL_OPERATORS = {gte: 'Greater than or equal to', gt: 'Greater than', lte: 'Less than or equal to', lt: 'Less than', eq: 'Equal to', between: 'Between', blank: 'Is blank', notblank: 'Is not blank'};
 function finalRowsFiltered(rows) {
     const filters = finalScoreFilters[finalDriveCurrent] || {};
-    return sortTableRows(rows.filter(row => FINAL_COLUMNS.every(([key]) => {
+    return sortTableRows(rows.filter(row => finalColumns().every(([key]) => {
         const filter = filters[key];
         if (!filter) return true;
         if (typeof filter === 'string') return finalValue(row, key) === filter;
@@ -1173,7 +1241,10 @@ function syncFinalSelectionHeader(){const box=document.querySelector('#final-sel
 function finalActionRows(){const rows=combinedDriveScores(finalDriveCurrent);return finalSelected.size?rows.filter(r=>finalSelected.has(finalSelectionKey(r))):finalRowsFiltered(rows);}
 function finalColumns() {
     if (state.drives.find(d => d.id === finalDriveCurrent)?.role !== 'sales') return FINAL_COLUMNS;
-    return FINAL_COLUMNS.map(([key, label]) => [key, label.replace('Aptitude', 'Sales Aptitude')]);
+    return FINAL_COLUMNS
+        .filter(([key]) => key !== 'reasoningScore' && key !== 'promptScore')
+        .map(([key, label]) => key === 'languageScore' ? ['qaScore', 'Q/A score']
+            : [key, label.replace('Aptitude', 'Sales Aptitude')]);
 }
 function finalHeader() {
     const filters = finalScoreFilters[finalDriveCurrent] || {};
@@ -1258,15 +1329,16 @@ function openFinalColumnFilter(key, button, scope = 'final') {
     panel.querySelector('input,select')?.focus();
 }
 function finalTable(rows, driveId) {
+    const sales = state.drives.find(d => d.id === driveId)?.role === 'sales';
     const visible = finalRowsFiltered(rows), filters = finalScoreFilters[driveId] || {};
-    const chips = FINAL_COLUMNS.filter(([key]) => filters[key]).map(([key, label]) => `<button class="final-filter-chip" onclick="setFinalScoreFilter('${key}',null)" aria-label="Remove ${esc(label)} filter">${esc(label)}: <b>${esc(finalFilterDescription(key, filters[key]))}</b><span aria-hidden="true">×</span></button>`).join('');
+    const chips = finalColumns().filter(([key]) => filters[key]).map(([key, label]) => `<button class="final-filter-chip" onclick="setFinalScoreFilter('${key}',null)" aria-label="Remove ${esc(label)} filter">${esc(label)}: <b>${esc(finalFilterDescription(key, filters[key]))}</b><span aria-hidden="true">×</span></button>`).join('');
     const body = visible.map(row => {
         const student = encodeURIComponent(row.studentId).replace(/'/g, '%27');
         const status = ['none','selected','on-hold','rejected'].includes(row.outcome) ? row.outcome : 'none';
         const draft = finalInterviewDrafts[row.studentId.normalize('NFKC').toLowerCase()] || {value:row.interviewShortlisted,remarks:row.interviewRemarks,manual:row.interviewManual};
-        return `<tr><td><input type="checkbox" aria-label="Select ${esc(row.name)}" ${finalSelected.has(finalSelectionKey(row))?'checked':''} onchange="selectFinalRow('${student}',this.checked)"></td><td class="final-candidate-name">${esc(row.name)}</td><td class="final-student-id">${esc(row.studentId)}</td><td class="final-number">${finalScoreCell(row.aptitude)}</td><td>${finalBooleanBadge(row.aptitude?.attempt.shortlisted)}</td><td class="final-number">${row.gdScore ?? '—'}</td><td>${row.gdRecommended==null?'':finalBooleanBadge(row.gdRecommended)}</td><td>${esc(row.gdEvaluator)}</td><td class="final-number">${row.languageScore??'—'}</td><td class="final-number">${row.reasoningScore??'—'}</td><td class="final-interview-shortlisted">${statusEditor(row,'interview',driveId)}</td><td class="interview-remarks"><textarea maxlength="2000" aria-label="Interview shortlist remarks for ${esc(row.name)}" placeholder="" oninput="draftFinalInterview('${student}','remarks',this.value,this)" onblur="saveManualInterview('${driveId}','${student}',this)">${esc(draft.remarks || '')}</textarea></td><td><label class="final-prompt-score"><input aria-label="Prompt Engineering score for ${esc(row.name)}" type="number" min="0" max="10" step="0.5" value="${row.promptScore ?? ''}" onchange="savePromptScoreForDrive('${driveId}','${student}',this.value)"><span>/ 10</span></label></td><td>${(state.drives.find(d=>d.id===driveId)?.members||[]).length ? `<select class="interviewer-select" aria-label="Interviewer for ${esc(row.name)}"  onchange="saveInterviewer('${driveId}','${student}',this.value)"><option value="">Select interviewer</option>${(state.drives.find(d=>d.id===driveId).members||[]).map(m=>`<option value="${esc(m)}" ${row.interviewer===m?'selected':''}>${esc(m)}</option>`).join('')}</select>` : `<input class="interviewer-input" maxlength="100" aria-label="Interviewer for ${esc(row.name)}" value="${esc(row.interviewer)}" onchange="saveInterviewer('${driveId}','${student}',this.value)">`}</td><td class="interview-comments"><textarea maxlength="10000" aria-label="Interview comments for ${esc(row.name)}" onchange="saveInterviewComments('${driveId}','${student}',this.value)">${esc(row.interviewComments||'')}</textarea></td><td>${statusEditor(row,'outcome',driveId)}</td><td><button class="small" onclick="openCandidateResponses('${driveId}','${student}')">View full responses</button></td></tr>`;
+        return `<tr><td><input type="checkbox" aria-label="Select ${esc(row.name)}" ${finalSelected.has(finalSelectionKey(row))?'checked':''} onchange="selectFinalRow('${student}',this.checked)"></td><td class="final-candidate-name">${esc(row.name)}</td><td class="final-student-id">${esc(row.studentId)}</td><td class="final-number">${finalScoreCell(row.aptitude)}</td><td>${finalBooleanBadge(row.aptitude?.attempt.shortlisted)}</td><td class="final-number">${row.gdScore ?? '—'}</td><td>${row.gdRecommended==null?'':finalBooleanBadge(row.gdRecommended)}</td><td>${esc(row.gdEvaluator)}</td>${sales ? `<td class="final-number">${row.qaScore ?? '—'}</td>` : `<td class="final-number">${row.languageScore ?? '—'}</td><td class="final-number">${row.reasoningScore ?? '—'}</td>`}<td class="final-interview-shortlisted">${statusEditor(row,'interview',driveId)}</td><td class="interview-remarks"><textarea maxlength="2000" aria-label="Interview shortlist remarks for ${esc(row.name)}" placeholder="" oninput="draftFinalInterview('${student}','remarks',this.value,this)" onblur="saveManualInterview('${driveId}','${student}',this)">${esc(draft.remarks || '')}</textarea></td>${sales ? '' : `<td><label class="final-prompt-score"><input aria-label="Prompt Engineering score for ${esc(row.name)}" type="number" min="0" max="10" step="0.5" value="${row.promptScore ?? ''}" onchange="savePromptScoreForDrive('${driveId}','${student}',this.value)"><span>/ 10</span></label></td>`}<td>${(state.drives.find(d=>d.id===driveId)?.members||[]).length ? `<select class="interviewer-select" aria-label="Interviewer for ${esc(row.name)}"  onchange="saveInterviewer('${driveId}','${student}',this.value)"><option value="">Select interviewer</option>${(state.drives.find(d=>d.id===driveId).members||[]).map(m=>`<option value="${esc(m)}" ${row.interviewer===m?'selected':''}>${esc(m)}</option>`).join('')}</select>` : `<input class="interviewer-input" maxlength="100" aria-label="Interviewer for ${esc(row.name)}" value="${esc(row.interviewer)}" onchange="saveInterviewer('${driveId}','${student}',this.value)">`}</td><td class="interview-comments"><textarea maxlength="10000" aria-label="Interview comments for ${esc(row.name)}" onchange="saveInterviewComments('${driveId}','${student}',this.value)">${esc(row.interviewComments||'')}</textarea></td><td>${statusEditor(row,'outcome',driveId)}</td><td><button class="small" onclick="openCandidateResponses('${driveId}','${student}')">View full responses</button></td></tr>`;
     }).join('');
-    return `<div class="final-score-toolbar"><span class="sub"><strong>${visible.length}</strong> of ${rows.length} candidates shown</span><div class="row"><button class="primary small" onclick="shortlistFilteredFinal()" ${finalActionRows().length ? '' : 'disabled'}>Shortlist filtered for interview</button><button class="small" onclick="revertFilteredFinal()" ${finalActionRows().length ? '' : 'disabled'}>Revert interview shortlist</button><button class="small" onclick="clearFinalScoreFilters()">Clear filters</button><div class="final-export-control"><button class="small" onclick="toggleFinalExportMenu()" ${visible.length ? '' : 'disabled'}>↓ Export to Excel ▾</button><div id="final-export-menu" class="final-export-menu" hidden><small>Current filtered view</small><button onclick="exportFinalScores('all')">Export all candidate details</button><button onclick="exportFinalScores('interview')">Export interview</button></div></div></div></div>${chips ? '<div class="final-active-filters final-filter-summary">'+chips+(visible.length<rows.length?'<span class="final-filter-reminder">Clear filters to see the full candidate details</span>':'')+'</div>' : ''}<div class="results-scroll" onscroll="closeFinalColumnFilter()"><table class="final-scores-table">${finalHeader()}<tbody>${body || '<tr><td colspan="'+(FINAL_COLUMNS.length+2)+'" class="results-empty">No candidates match these filters.</td></tr>'}</tbody></table></div>`;
+    return `<div class="final-score-toolbar"><span class="sub"><strong>${visible.length}</strong> of ${rows.length} candidates shown</span><div class="row"><button class="primary small" onclick="shortlistFilteredFinal()" ${finalActionRows().length ? '' : 'disabled'}>Shortlist filtered for interview</button><button class="small" onclick="revertFilteredFinal()" ${finalActionRows().length ? '' : 'disabled'}>Revert interview shortlist</button><button class="small" onclick="clearFinalScoreFilters()">Clear filters</button><div class="final-export-control"><button class="small" onclick="toggleFinalExportMenu()" ${visible.length ? '' : 'disabled'}>↓ Export to Excel ▾</button><div id="final-export-menu" class="final-export-menu" hidden><small>Current filtered view</small><button onclick="exportFinalScores('all')">Export all candidate details</button><button onclick="exportFinalScores('interview')">Export interview</button></div></div></div></div>${chips ? '<div class="final-active-filters final-filter-summary">'+chips+(visible.length<rows.length?'<span class="final-filter-reminder">Clear filters to see the full candidate details</span>':'')+'</div>' : ''}<div class="results-scroll" onscroll="closeFinalColumnFilter()"><table class="final-scores-table">${finalHeader()}<tbody>${body || '<tr><td colspan="'+(finalColumns().length+2)+'" class="results-empty">No candidates match these filters.</td></tr>'}</tbody></table></div>`;
 }
 function finalBooleanBadge(value) { return '<span class="final-boolean '+(value?'is-yes':'is-no')+'">'+(value?'Yes':'No')+'</span>'; }
 async function setFinalScoreFilter(key, value) {
@@ -1300,7 +1372,7 @@ async function exportFinalScores(mode='all') {
     const menu=document.querySelector('#final-export-menu');if(menu)menu.hidden=true;
     postDownload('/api/admin/drives/'+finalDriveCurrent+'/final/export',{studentIds:rows.map(r=>r.studentId),mode},mode==='interview'?'interview-shortlist.xlsx':'final-scores.xlsx');
 }
-async function showFinalScores(driveId) { stopGdRefresh();try{await reloadAdmin();let d=state.drives.find(x=>x.id===driveId);if(!d)return toast('Drive not found.');finalDriveCurrent=driveId;finalSelected=new Set();finalScoreFilters[driveId]=defaultFinalScoreFilters(driveId);finalInterviewDrafts={};finalStatusDrafts={};let rows=combinedDriveScores(driveId);modal.className='results-dialog final-scores-dialog';modal.innerHTML='<header class="results-header"><div class="row between"><h2>Final scores · '+esc(d.name)+'</h2><button class="quiet" onclick="modal.close()" aria-label="Close final scores">✕</button></div></header><div id="final-score-content">'+finalTable(rows,driveId)+'</div><footer class="results-footer"><span class="sub">'+rows.length+' candidates · Prompt Engineering scores can also be entered in Prompt Engineering responses.</span></footer>';syncFinalSelectionHeader();if(!modal.open)modal.showModal();}catch(e){handleError(e);} }
+async function showFinalScores(driveId) { stopGdRefresh();try{await reloadAdmin();let d=state.drives.find(x=>x.id===driveId);if(!d)return toast('Drive not found.');finalDriveCurrent=driveId;finalSelected=new Set();finalScoreFilters[driveId]=defaultFinalScoreFilters(driveId);finalInterviewDrafts={};finalStatusDrafts={};let rows=combinedDriveScores(driveId);modal.className='results-dialog final-scores-dialog';modal.innerHTML='<header class="results-header"><div class="row between"><h2>Final scores · '+esc(d.name)+'</h2><button class="quiet" onclick="modal.close()" aria-label="Close final scores">✕</button></div></header><div id="final-score-content">'+finalTable(rows,driveId)+'</div><footer class="results-footer"><span class="sub">'+rows.length+' candidates · '+(d.role === 'sales' ? 'Enter Q/A marks in the drive evaluation form.' : 'Prompt Engineering scores can also be entered in Prompt Engineering responses.')+'</span></footer>';syncFinalSelectionHeader();if(!modal.open)modal.showModal();}catch(e){handleError(e);} }
 
 function exportGd(id, mode) {
     serverDownload('/api/admin/drives/' + id + '/gd/export?mode=' + mode, 'gd-' + mode + '.xlsx');
@@ -1352,7 +1424,11 @@ function renderCandidateResponseSection(section) {
     if (!section) return '<div class="candidate-report-empty">No round details are available.</div>';
     const score = section.score === null || section.score === undefined ? '—' : esc(section.score);
     let body = '';
-    if (!section.hasAttempt) {
+    if (section.type === 'qa') {
+        const message = !section.recommend ? 'No current GD recommendation.'
+            : section.hasAttempt ? 'The evaluator recorded the Q/A score above.' : 'Awaiting evaluation.';
+        body = '<p class="sub">' + message + '</p>';
+    } else if (!section.hasAttempt) {
         body = '<div class="candidate-report-empty"><span class="candidate-report-empty-icon">○</span><strong>No response recorded</strong><p>This candidate has no saved result for this round.</p></div>';
     } else if (section.type === 'gd') {
         const criteria = (section.criteria || []).map(item => '<div class="candidate-gd-criterion"><span>'+esc(item.label)+'</span><strong>'+esc(item.score ?? '—')+' <small>/ 5</small></strong></div>').join('');
@@ -1387,7 +1463,7 @@ async function openCandidateResponses(driveId, encodedStudent) {
         const sections = data.sections || [];
         const modules = sections.map(section => {
             const score = section.score === null || section.score === undefined ? '—' : esc(section.score);
-            return `<button type="button" class="candidate-report-module module-${esc(section.type)}${section.type === 'aptitude' ? ' active' : ''}" data-module="${esc(section.type)}"><span class="candidate-module-icon">${({aptitude:'◈',gd:'◎',language:'▤',prompt:'✳'}[section.type]||'◦')}</span><span class="candidate-module-copy"><strong>${esc(section.title)}</strong><small>${section.hasAttempt?'Response saved':'No response'}</small></span><span class="candidate-module-score"><strong>${score}</strong>${section.maxScore == null ? '' : `<small>/ ${esc(section.maxScore)}</small>`}</span></button>`;
+            return `<button type="button" class="candidate-report-module module-${esc(section.type)}${section.type === 'aptitude' ? ' active' : ''}" data-module="${esc(section.type)}"><span class="candidate-module-icon">${({aptitude:'◈',gd:'◎',language:'▤',prompt:'✳'}[section.type]||'◦')}</span><span class="candidate-module-copy"><strong>${esc(section.title)}</strong><small>${section.type === 'qa' ? (section.hasAttempt ? 'Marks saved' : 'No marks') : (section.hasAttempt ? 'Response saved' : 'No response')}</small></span><span class="candidate-module-score"><strong>${score}</strong>${section.maxScore == null ? '' : `<small>/ ${esc(section.maxScore)}</small>`}</span></button>`;
         }).join('');
         const identity = '<div class="candidate-report-identity"><span class="candidate-report-drive">'+esc(data.driveName || 'Recruitment drive')+'</span><h3>'+esc(data.name || studentId)+'</h3><span>Student ID · '+esc(studentId)+'</span></div>';
         const body = '<div class="candidate-report-layout"><aside class="candidate-report-sidebar"><div class="candidate-sidebar-label">ASSESSMENT MODULES</div>'+modules+'</aside><div class="candidate-report-main">'+identity+'<div class="candidate-report-content">'+renderCandidateResponseSection(sections.find(section => section.type === candidateResponseActive))+'</div></div></div>';
