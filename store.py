@@ -34,7 +34,8 @@ def now_ms():
 
 
 def empty_state():
-    return {"drives": [], "sessions": [], "questionSets": {"aptitude": [], "language": [], "prompt": []}}
+    return {"drives": [], "sessions": [], "previousSalesDefaultsV1": [],
+            "questionSets": {"aptitude": [], "language": [], "prompt": [], "sales": default_sales_questions()}}
 
 
 class Store:
