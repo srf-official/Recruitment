@@ -226,6 +226,7 @@ def create_app(settings=None):
         with store.transaction() as tx:
             drive = next((d for d in tx.state['drives'] if d['id'] == drive_id), None)
             require(drive is not None and not drive.get('finishedAt'), 'Drive is not open.')
+            require(drive.get('role') != 'sales' or kind == 'sales', 'Sales drives only use a Sales Aptitude test link.')
             existing = next((t for t in tx.state['sessions'] if t['driveId'] == drive_id and t['type'] == kind), None)
             if existing:
                 return jsonify(testId=existing['id'], existing=True)
@@ -704,7 +705,8 @@ def create_app(settings=None):
             drive_tests = [s for s in tx.state['sessions'] if s['driveId'] == drive_id]
             language = next((s for s in drive_tests if s['type'] == 'language' and
                              (s.get('shortlistAppliedAt') or any(a.get('shortlisted') for a in tx.all_attempts(s['id'])))), None)
-            source = language or next((s for s in drive_tests if s['type'] in FIRST_ROUNDS), None)
+            first = next((s for s in drive_tests if s['type'] in FIRST_ROUNDS), None)
+            source = first if drive.get('role') == 'sales' else language or first
             require(source is not None, 'Add Aptitude results before creating GD pools.')
             tx.expire(source['id'])
             selected = {}
@@ -846,6 +848,39 @@ def create_app(settings=None):
             attempt['promptScore'] = None if value is None else round(float(value), 2)
             return jsonify(promptScore=attempt['promptScore'], serverNow=now_ms())
 
+    def qa_roster(drive):
+        gd = drive.get('gd') or {}
+        return {key for pool in gd.get('pools', []) for key in pool['members']
+                if key in gd.get('candidates', {}) and gd.get('scores', {}).get(key, {}).get('shortlisted') is True}
+
+    @app.post('/api/admin/drives/<drive_id>/qa-scores')
+    @admin
+    def save_qa_scores(drive_id):
+        data = request.get_json()
+        changes = data.get('changes') if isinstance(data, dict) else None
+        require(isinstance(changes, dict) and changes, 'Enter at least one change.')
+        with store.transaction() as tx:
+            drive = next((d for d in tx.state['drives'] if d['id'] == drive_id), None)
+            require(drive and drive.get('role') == 'sales', 'Choose a Sales Consultant drive.')
+            eligible = qa_roster(drive)
+            require(eligible, 'Recommend at least one candidate in GD first.')
+            scores = dict(drive.get('qaScores', {}))
+            for key, change in changes.items():
+                require(key in eligible, 'GD recommendations changed. Reopen the evaluation form.')
+                require(isinstance(change, dict) and 'previous' in change and 'score' in change,
+                        'Invalid Q/A update.')
+                value = change['score']
+                require(value is None or (type(value) in (int, float) and value >= 0 and math.isfinite(value)),
+                        'Enter a non-negative Q/A score or leave it blank.')
+                if scores.get(key) not in (change['previous'], value):
+                    return jsonify(error='Another evaluator changed these marks. Reopen the form to review them.'), 409
+                if value is None:
+                    scores.pop(key, None)
+                else:
+                    scores[key] = value
+            drive['qaScores'] = scores
+            return jsonify(saved=len(changes))
+
     def final_score_rows(tx, drive_id):
         drive = next((d for d in tx.state['drives'] if d['id'] == drive_id), None)
         require(drive is not None, 'Drive not found.')
@@ -881,7 +916,9 @@ def create_app(settings=None):
                     row['languageScore'], row['reasoningScore'] = language_parts(test, grade(test['questions'], attempt)) if attempt.get('submittedAt') else (None, None)
                 else:
                     row['promptScore'] = attempt.get('promptScore')
+        eligible = qa_roster(drive) if drive.get('role') == 'sales' else set()
         for key, row in candidates.items():
+            row['qaScore'] = drive.get('qaScores', {}).get(key) if key in eligible else None
             decision = decisions.get(key, {})
             row['interviewShortlisted'] = decision.get('interviewShortlisted') is True
             row['interviewManual'] = decision.get('interviewManual') is True
@@ -944,7 +981,22 @@ def create_app(settings=None):
                 maximums['aptitude'] = None
             sections = []
             names = []
-            for kind in ('aptitude', 'gd', 'language', 'prompt'):
+            rounds = ['aptitude', 'gd']
+            if drive.get('role') == 'sales':
+                rounds.append('qa')
+                # Keep prior assessment results accessible for earlier Sales drives.
+                rounds.extend(kind for kind in ('language', 'prompt') if tests[kind] and any(
+                    student_key(a['studentId']) == key for a in tx.all_attempts(tests[kind]['id'])
+                ))
+            else:
+                rounds.extend(['language', 'prompt'])
+            for kind in rounds:
+                if kind == 'qa':
+                    recommended = key in qa_roster(drive)
+                    score = drive.get('qaScores', {}).get(key) if recommended else None
+                    sections.append({'type': 'qa', 'title': 'Q/A', 'maxScore': None,
+                                     'hasAttempt': score is not None, 'score': score, 'recommend': recommended})
+                    continue
                 if kind == 'gd':
                     gd = drive.get('gd') or {}
                     person = (gd.get('candidates') or {}).get(key)

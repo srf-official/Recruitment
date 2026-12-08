@@ -149,10 +149,48 @@ class ApplicationTests(unittest.TestCase):
         self.assertEqual(self.admin.post(root + '/gd/pools', json={'poolSize': 7}, headers=headers).status_code, 200)
         report = self.admin.get(root + '/candidate-responses?studentId=B2').json['sections'][0]
         self.assertEqual((report['title'], report['score']), ('Sales Aptitude', 18.5))
-        self.assertEqual(create('prompt').status_code, 200)
-        later = create('language').json['testId']
-        identity = client.post('/api/candidate/' + later + '/identity', json={'studentId': '001'}, headers=token)
-        self.assertEqual(identity.json['name'], 'Student')
+        self.assertEqual(create('prompt').status_code, 400)
+        self.assertEqual(create('language').status_code, 400)
+
+        def save_qa(previous, score, key='b2'):
+            return self.admin.post(root + '/qa-scores', headers=headers,
+                                   json={'changes': {key: {'previous': previous, 'score': score}}})
+
+        self.assertEqual(save_qa(None, 5).status_code, 400)
+        self.admin.post(root + '/gd/evaluator', json={'poolIndex': 0, 'evaluatorName': 'Evaluator'}, headers=headers)
+
+        def recommend(value):
+            result = self.admin.post(root + '/gd/score', headers=headers,
+                                     json={'studentKey': 'b2', 'field': 'shortlisted', 'value': value})
+            self.assertEqual(result.status_code, 200, result.json)
+
+        recommend(True)
+        self.assertEqual(save_qa(None, 9, '001').status_code, 400)
+        self.assertEqual(save_qa(None, -1).status_code, 400)
+        self.assertEqual(save_qa(None, 0).status_code, 200)
+        self.assertEqual(save_qa(None, 7).status_code, 409)
+        self.assertEqual(save_qa(0, 8.5).status_code, 200)
+        current = self.state()
+        self.assertEqual(self.put_state(current['state'], current['revision']).status_code, 200)
+        sections = self.admin.get(root + '/candidate-responses?studentId=B2').json['sections']
+        self.assertEqual([s['type'] for s in sections], ['aptitude', 'gd', 'qa'])
+        self.assertEqual(sections[-1]['score'], 8.5)
+
+        def exported():
+            result = self.admin.post(root + '/final/export', headers=headers, json={'studentIds': ['B2']})
+            sheet = load_workbook(io.BytesIO(result.data)).active
+            columns, values = list(sheet.values)
+            self.assertEqual(columns[8:], ('Q/A score', 'Interview shortlisted', 'Interview remarks',
+                                           'Interviewer', 'Interview comments', 'Final status'))
+            return dict(zip(columns, values))
+
+        self.assertEqual(exported()['Q/A score'], 8.5)
+        recommend(False)
+        self.assertIsNone(exported()['Q/A score'])
+        self.assertEqual(save_qa(8.5, 7).status_code, 400)
+        recommend(True)
+        self.assertEqual(save_qa(8.5, None).status_code, 200)
+        self.assertIsNone(exported()['Q/A score'])
 
     def test_default_shuffle_settings_persist_with_legacy_locked_questions(self):
         with self.app.extensions['store'].transaction() as tx:

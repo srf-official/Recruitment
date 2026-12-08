@@ -298,18 +298,24 @@ def final_excel(drive, rows):
     book = Workbook()
     sheet = book.active
     sheet.title = 'Final scores'
-    first = 'Sales Aptitude' if drive.get('role') == 'sales' else 'Aptitude'
+    sales = drive.get('role') == 'sales'
+    first = 'Sales Aptitude' if sales else 'Aptitude'
+    assessment = ['Q/A score'] if sales else ['Language score (20)', 'Reasoning score (5)']
+    prompt = [] if sales else ['Prompt Engineering score (10)']
     sheet.append(['Drive name', 'Candidate name', 'Student ID', first + ' score', 'Shortlisted in ' + first,
-                  'GD score (20)', 'GD recommend', 'GD evaluator', 'Language score (20)', 'Reasoning score (5)', 'Interview shortlisted',
-                  'Interview remarks', 'Prompt Engineering score (10)', 'Interviewer', 'Interview comments', 'Final status'])
+                  'GD score (20)', 'GD recommend', 'GD evaluator', *assessment, 'Interview shortlisted',
+                  'Interview remarks', *prompt, 'Interviewer', 'Interview comments', 'Final status'])
     for row in rows:
+        scores = [row.get('qaScore')] if sales else [row.get('languageScore'), row.get('reasoningScore')]
+        prompt_scores = [] if sales else [row.get('promptScore')]
         sheet.append([drive['name'], row['name'], row['studentId'], row.get('aptitudeScore'),
                       'Yes' if row.get('aptitudeShortlisted') else 'No', row.get('gdScore'),
-                      ('' if row.get('gdRecommended') is None else 'Yes' if row['gdRecommended'] else 'No'), row.get('gdEvaluator', ''), row.get('languageScore'), row.get('reasoningScore'),
-                      'Yes' if row.get('interviewShortlisted') else 'No', row.get('interviewRemarks', ''), row.get('promptScore'),
+                      ('' if row.get('gdRecommended') is None else 'Yes' if row['gdRecommended'] else 'No'), row.get('gdEvaluator', ''), *scores,
+                      'Yes' if row.get('interviewShortlisted') else 'No', row.get('interviewRemarks', ''), *prompt_scores,
                       row.get('interviewer', ''), row.get('interviewComments', ''),
                       {'none': 'None', 'selected': 'Selected', 'on-hold': 'On hold', 'rejected': 'Rejected'}.get(row.get('outcome'), 'None')])
-    style_sheet(sheet, [34, 28, 20, 18, 24, 16, 18, 26, 22, 22, 24, 45, 30, 26, 50, 18])
+    widths = [34, 28, 20, 18, 24, 16, 18, 26] + [22] * len(assessment) + [24, 45] + [30] * len(prompt)
+    style_sheet(sheet, widths + [26, 50, 18])
     return workbook_bytes(book)
 
 
