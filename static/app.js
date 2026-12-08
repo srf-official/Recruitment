@@ -1069,8 +1069,8 @@ function salesMathsTable(parts, value) {
     const answers = salesMathsValues(value);
     return '<table class="sales-maths"><thead><tr><th scope="col">Question</th><th scope="col">Your answer</th></tr></thead><tbody>' +
         parts.map((part, i) => `<tr><th scope="row"><label for="maths-${i}">${esc(part)}</label></th>
-            <td><textarea id="maths-${i}" rows="3" aria-describedby="salesCount" oninput="saveSalesMaths(${i})">&#10;${esc(answers[i])}</textarea></td></tr>`).join('') +
-        '</tbody></table><p class="sub" id="salesCount" role="status">' + words(answers.join(' ')) + ' words · Maximum 500 words</p>';
+            <td><textarea id="maths-${i}" rows="2" aria-describedby="salesFeedback" oninput="saveSalesMaths(${i})">&#10;${esc(answers[i])}</textarea></td></tr>`).join('') +
+        '</tbody></table><p class="sub" id="salesFeedback" role="status"></p>';
 }
 function saveSalesMaths(index) {
     const {s, a} = currentQuiz(), q = s.questions[quizIndex];
@@ -1078,26 +1078,26 @@ function saveSalesMaths(index) {
     const answers = inputs.map(input => input.value);
     const total = words(answers.join(' '));
     const value = total ? answers.map((v, i) => '(' + 'abc'[i] + ') ' + v.replace(/\n/g, '\n\t')).join('\n') : '';
-    const count = document.querySelector('#salesCount');
+    const count = document.querySelector('#salesFeedback');
     if (total > 550 || value.length > 32767) {
         inputs[index].value = salesMathsValues(a.responses?.[q.id])[index];
         count.textContent = 'That edit exceeded the response limit. Your previous answer is retained.';
         return;
     }
     setQuizResponse(value || undefined);
-    count.textContent = total + ' words · Maximum 500 words' + (total > 500 ? ' · Please shorten your answer.' : '');
+    count.textContent = total > 500 ? 'Please shorten your answer.' : '';
     document.querySelector('#answeredCount').textContent =
         s.questions.filter(item => answerPresent(item, a.responses[item.id])).length + ' of ' + s.questions.length + ' answered';
 }
 function salesAnswer(value = '') {
     return `<label for="salesAnswer">Your response</label>
-        <textarea id="salesAnswer" rows="10" maxlength="32767" aria-describedby="salesCount"
+        <textarea id="salesAnswer" rows="10" maxlength="32767" aria-describedby="salesFeedback"
             oninput="saveSalesAnswer(this)">${esc(value)}</textarea>
-        <p class="sub" id="salesCount" role="status">${words(value)} words · Maximum 500 words</p>`;
+        <p class="sub" id="salesFeedback" role="status"></p>`;
 }
 function saveSalesAnswer(input) {
     const {s, a} = currentQuiz();
-    const count = document.querySelector('#salesCount');
+    const count = document.querySelector('#salesFeedback');
     const q = s.questions[quizIndex];
     if (words(input.value) > 550) {
         input.value = a.responses[q.id] || '';
@@ -1106,7 +1106,7 @@ function saveSalesAnswer(input) {
     }
     setQuizResponse(input.value);
     const total = words(input.value);
-    count.textContent = total + ' words · Maximum 500 words' + (total > 500 ? ' · Please shorten your answer.' : '');
+    count.textContent = total > 500 ? 'Please shorten your answer.' : '';
     document.querySelector('#answeredCount').textContent =
         s.questions.filter(item => answerPresent(item, a.responses[item.id])).length + ' of ' + s.questions.length + ' answered';
 }
