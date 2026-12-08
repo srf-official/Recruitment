@@ -2,12 +2,13 @@
 import hashlib
 import io
 import json
+import math
 import re
 import unicodedata
 import zipfile
 from datetime import datetime
 from openpyxl import load_workbook
-from domain import clean_text, grade, require, student_key
+from domain import RuleError, clean_text, grade, require, student_key
 
 
 def normalized(value):
@@ -78,3 +79,39 @@ def read_responses(raw, questions):
 
 def preview_fingerprint(raw, questions, version):
     return hashlib.sha256(raw + json.dumps(questions, sort_keys=True).encode() + str(version).encode()).hexdigest()
+
+def read_sales_marks(raw):
+    try:
+        with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+            require(sum(i.file_size for i in archive.infolist()) <= 50 * 1024 * 1024,
+                    'Workbook is too large when expanded.')
+        book = load_workbook(io.BytesIO(raw), read_only=True, data_only=False, keep_links=False)
+        try:
+            sheet = book.worksheets[0]
+            rows = sheet.iter_rows(values_only=True)
+            headers = list(next(rows))
+            records = {}
+            for number, row in enumerate(rows, 2):
+                if not any(value is not None for value in row):
+                    continue
+                drive, _, student = row[:3]
+                require(isinstance(student, (str, int)) and str(student).strip(),
+                        f'Row {number} needs a Student ID.')
+                key = student_key(str(student).strip())
+                require(key not in records, f'Duplicate Student ID on row {number}.')
+                value = row[-1]
+                score = None
+                if value is not None and str(value).strip():
+                    try:
+                        score = float(str(value).strip())
+                    except ValueError:
+                        raise RuleError(f'Enter numeric marks on row {number}.')
+                    require(math.isfinite(score), f'Invalid marks on row {number}.')
+                records[key] = (number, drive, score)
+            return headers, records
+        finally:
+            book.close()
+    except RuleError:
+        raise
+    except Exception as exc:
+        raise RuleError('Upload the exported Sales Aptitude workbook in .xlsx format.') from exc

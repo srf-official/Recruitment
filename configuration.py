@@ -26,7 +26,9 @@ def update_configuration(tx, incoming):
         require(type(value) is int and 1 <= value <= 180, "Test durations must be whole minutes from 1 to 180.")
         durations[kind] = value
     defaults = incoming.get("questionSets")
-    require(isinstance(defaults, dict) and set(defaults) == set(DURATIONS), "Provide all three question sections.")
+    require(isinstance(defaults, dict), "Provide the question sets.")
+    defaults = {"sales": tx.state["questionSets"]["sales"], **defaults}
+    require(set(defaults) == set(DURATIONS), "Invalid question sections.")
     defaults = {kind: questions_validated(items, kind) for kind, items in defaults.items()}
     drives = incoming.get("drives")
     sessions = incoming.get("sessions")
@@ -49,7 +51,10 @@ def update_configuration(tx, incoming):
         members = d.get("members", old.get("members", []) if old else [])
         require(isinstance(members, list) and len(members) <= 100, "Add no more than 100 drive members.")
         members = list(dict.fromkeys(clean_text(value, 100, "drive member") for value in members if clean_text(value, 100, "drive member")))
-        item = {"id": did, "name": name, "createdAt": old["createdAt"] if old else now_ms(),
+        role = d.get("role", old.get("role", "analytics") if old else "analytics")
+        require(role in ("analytics", "sales"), "Choose a job role.")
+        require(not old or role == old.get("role", "analytics"), "A drive’s job role is fixed at creation.")
+        item = {"role": role, "id": did, "name": name, "createdAt": old["createdAt"] if old else now_ms(),
                 "finishedAt": old.get("finishedAt") if old else None, "members": members}
         if d.get("finishedAt") and not item["finishedAt"]:
             item["finishedAt"] = now_ms()
@@ -71,6 +76,8 @@ def update_configuration(tx, incoming):
         test_ids.add(sid)
         require((did, kind) not in combinations, "Only one link per test type is allowed in each drive.")
         combinations.add((did, kind))
+        first_round = "sales" if by_drive[did]["role"] == "sales" else "aptitude"
+        require(kind in (first_round, "language", "prompt"), "This test does not match the drive’s job role.")
         old = old_tests.get(sid)
         available_at = s.get("availableAt", old.get("availableAt") if old else None)
         require(available_at is None or type(available_at) is int and 0 <= available_at <= 4102444800000,
@@ -99,7 +106,7 @@ def update_configuration(tx, incoming):
             require(not by_drive[did].get("finishedAt"), "Cannot add tests to a finished drive.")
             item = {"id": sid, "driveId": did, "type": kind, "start": now_ms(), "closedAt": None,
                     "durationMinutes": durations[kind], "availableAt": available_at, "questions": qs}
-        item["name"] = by_drive[did]["name"] + " · " + {"aptitude": "Aptitude", "language": "Language & Reasoning", "prompt": "Prompt Engineering"}[kind]
+        item["name"] = by_drive[did]["name"] + " · " + {"aptitude": "Aptitude", "sales": "Sales Aptitude", "language": "Language & Reasoning", "prompt": "Prompt Engineering"}[kind]
         if s.get("closedAt") or by_drive[did].get("finishedAt"):
             tx.stop(item)
         output_tests.append(item)

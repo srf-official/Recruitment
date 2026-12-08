@@ -22,7 +22,9 @@ from werkzeug.security import check_password_hash
 
 from sso import install_sso
 from configuration import update_configuration
-from domain import (DURATIONS, RuleError, clean_text, grade, require,
+from exports import sales_headers, sales_workbook
+from response_import import read_sales_marks
+from domain import (DURATIONS, FIRST_ROUNDS, RuleError, clean_text, grade, require,
                     public_questions, responses_validated, student_key)
 from exports import excel, final_excel, filename, results_rows, words, gd_excel, language_parts, prompt_workbook, question_set_docx
 from store import Store, attempts, login_limits, now_ms
@@ -81,9 +83,10 @@ def create_app(settings=None):
             if problem:
                 return problem
             if request.method not in {'GET', 'HEAD', 'OPTIONS'}:
-                is_aptitude_import = (request.path.startswith('/api/admin/drives/') and
-                                      request.path.endswith(('/aptitude/import', '/aptitude/responses-import')))
-                if request.mimetype != 'application/json' and not (is_aptitude_import and request.mimetype == 'multipart/form-data'):
+                is_workbook = (request.path.startswith('/api/admin/drives/') and
+                                      request.path.endswith(('/aptitude/import', '/aptitude/responses-import'))) or (
+                                     request.path.startswith('/api/admin/tests/') and request.path.endswith('/sales-marks'))
+                if request.mimetype != 'application/json' and not (is_workbook and request.mimetype == 'multipart/form-data'):
                     return jsonify(error='JSON request required.'), 415
                 expected = session.get('csrf')
                 if not expected or not hmac.compare_digest(request.headers.get('X-CSRF-Token', ''), expected):
@@ -188,12 +191,12 @@ def create_app(settings=None):
     @app.get('/api/admin/question-sets/<kind>/export')
     @admin
     def export_question_set(kind):
-        names = {'aptitude': 'Aptitude', 'language': 'Language and Reasoning', 'prompt': 'Prompt Engineering'}
+        names = {'sales': 'Sales Aptitude', 'aptitude': 'Aptitude', 'language': 'Language and Reasoning', 'prompt': 'Prompt Engineering'}
         require(kind in names, 'Invalid test type.')
         with store.transaction() as tx:
             questions = tx.state['questionSets'].get(kind, [])
         require(questions, 'Add questions before exporting.')
-        payload = question_set_docx(questions, include_key=kind != 'prompt', group_reasoning=kind == 'language')
+        payload = question_set_docx(questions, include_key=kind not in {'prompt', 'sales'}, group_reasoning=kind == 'language')
         return send_file(io.BytesIO(payload),
                          as_attachment=True, download_name=f'{names[kind]} Question Set.docx',
                          mimetype='application/vnd.openxmlformats-officedocument.wordprocessingml.document')
@@ -334,6 +337,7 @@ def create_app(settings=None):
         with store.transaction() as tx:
             drive = next((d for d in tx.state['drives'] if d['id'] == drive_id), None)
             require(drive is not None, 'Drive not found.')
+            require(drive.get('role') != 'sales', 'Use Import candidate marks for Sales Aptitude.')
             require(not drive.get('finishedAt'), 'Cannot import results into a finished drive.')
             require(not any(s['driveId'] == drive_id and s['type'] == 'aptitude' for s in tx.state['sessions']),
                     'This drive already has an Aptitude session. Import is allowed only once.')
@@ -366,6 +370,7 @@ def create_app(settings=None):
         with store.transaction() as tx:
             drive = next((d for d in tx.state['drives'] if d['id'] == drive_id), None)
             require(drive is not None, 'Drive not found.')
+            require(drive.get('role') != 'sales', 'Use Import candidate marks for Sales Aptitude.')
             require(not drive.get('finishedAt'), 'Cannot import into a finished drive.')
             test = next((s for s in tx.state['sessions'] if s['driveId'] == drive_id and s['type'] == 'aptitude'), None)
             existing = tx.all_attempts(test['id']) if test else []
@@ -445,7 +450,7 @@ def create_app(settings=None):
                 if permutation and q.get('options') and len(permutation) == len(q['options']):
                     q['options'] = [q['options'][i] for i in permutation]
             candidate = {k: copy.deepcopy(v) for k, v in attempt.items()
-                         if k not in {'manualMarks', 'shortlisted', 'manualShortlisted', 'shortlistRemarks', 'promptScore', 'questionOrder', 'optionOrder'}}
+                         if k not in {'manualMarks', 'shortlisted', 'manualShortlisted', 'shortlistRemarks', 'promptScore', 'salesScore', 'questionOrder', 'optionOrder'}}
             for q in test['questions']:
                 if q['type'] == 'matching' and q['id'] in candidate['responses']:
                     candidate['responses'][q['id']] = [None if i is None else signer(q['id'], i) for i in candidate['responses'][q['id']]]
@@ -462,7 +467,7 @@ def create_app(settings=None):
 
     def aptitude_identity(tx, drive_id, student_id):
         key = student_key(student_id)
-        aptitude_tests = [s for s in tx.state['sessions'] if s['driveId'] == drive_id and s['type'] == 'aptitude']
+        aptitude_tests = [s for s in tx.state['sessions'] if s['driveId'] == drive_id and s['type'] in FIRST_ROUNDS]
         for aptitude in aptitude_tests:
             for candidate in tx.all_attempts(aptitude['id']):
                 if student_key(candidate['studentId']) == key:
@@ -501,7 +506,7 @@ def create_app(settings=None):
         with store.transaction() as tx:
             test = test_required(tx, test_id)
             require(not test.get('availableAt') or now_ms() >= test['availableAt'], 'This test has not started yet. Please return at the scheduled time.')
-            if test['type'] == 'aptitude':
+            if test['type'] in FIRST_ROUNDS:
                 name = clean_text(data.get('name'), 100, 'name')
                 require(bool(name), 'Name is required.')
             else:
@@ -536,6 +541,8 @@ def create_app(settings=None):
                  'deadline': now + duration * 60000, 'responses': {}, 'sequence': 0,
                  'submittedAt': None, 'reason': None, 'manualMarks': {}, 'shortlisted': False,
                  'questionOrder': question_order, 'optionOrder': option_order}
+            if test['type'] == 'sales':
+                a['salesScore'] = None
             tx.add_attempt(test_id, a, hashlib.sha256(key.encode()).hexdigest(), hashlib.sha256(token.encode()).hexdigest())
             response = jsonify(candidate_payload(test, a))
             response.set_cookie('attempt_' + test_id, token, httponly=True, secure=not local,
@@ -569,6 +576,9 @@ def create_app(settings=None):
                             require(isinstance(values, list) and all(type(v) is int and 0 <= v < len(permutation) for v in values), 'Invalid option choice.')
                             responses[q['id']] = [permutation[v] for v in values]
                     a['responses'] = responses_validated(test['questions'], responses)
+                    if test['type'] == 'sales':
+                        require(all(len(answer.split()) <= 550 and len(answer) <= 32767
+                                    for answer in a['responses'].values()), 'Shorten the response before saving.')
                     a['sequence'] = sequence
                 if data.get('submit') is True:
                     a.update(submittedAt=now_ms(), reason='manual')
@@ -602,7 +612,7 @@ def create_app(settings=None):
             rows = results_rows(test, tx.all_attempts(test_id), *filter_numbers(data), filters=data, drive_name=next(d['name'] for d in tx.state['drives'] if d['id'] == test['driveId']))
             attempt_ids = data.get('attemptIds')
             if attempt_ids is not None:
-                require(test['type'] in {'aptitude', 'language'} and isinstance(attempt_ids, list)
+                require(test['type'] in {'aptitude', 'sales', 'language'} and isinstance(attempt_ids, list)
                         and all(isinstance(value, str) for value in attempt_ids), 'Invalid candidate selection.')
                 selected_ids = set(attempt_ids)
                 rows = [(a, g, minutes) for a, g, minutes in rows if a['id'] in selected_ids]
@@ -692,7 +702,7 @@ def create_app(settings=None):
             drive_tests = [s for s in tx.state['sessions'] if s['driveId'] == drive_id]
             language = next((s for s in drive_tests if s['type'] == 'language' and
                              (s.get('shortlistAppliedAt') or any(a.get('shortlisted') for a in tx.all_attempts(s['id'])))), None)
-            source = language or next((s for s in drive_tests if s['type'] == 'aptitude'), None)
+            source = language or next((s for s in drive_tests if s['type'] in FIRST_ROUNDS), None)
             require(source is not None, 'Add Aptitude results before creating GD pools.')
             tx.expire(source['id'])
             selected = {}
@@ -855,14 +865,14 @@ def create_app(settings=None):
                             'languageScore': None, 'reasoningScore': None, 'promptScore': None, 'interviewShortlisted': False, 'interviewManual': False, 'outcome': 'none', '_latest': {}})
                 if attempt.get('startedAt', 0) >= row.get('_latest_name', -1):
                     row['name'], row['studentId'], row['_latest_name'] = attempt['name'], attempt['studentId'], attempt.get('startedAt', 0)
-                if test['type'] not in {'aptitude', 'language', 'prompt'}:
+                if test['type'] not in {'aptitude', 'sales', 'language', 'prompt'}:
                     continue
                 previous = row['_latest'].get(test['type'])
                 stamp = (attempt.get('startedAt', 0), attempt['id'])
                 if previous and stamp <= previous[0]:
                     continue
                 row['_latest'][test['type']] = (stamp, attempt)
-                if test['type'] == 'aptitude':
+                if test['type'] in FIRST_ROUNDS:
                     row['aptitudeScore'] = grade(test['questions'], attempt)['total'] if attempt.get('submittedAt') else None
                     row['aptitudeShortlisted'] = attempt.get('shortlisted') is True
                 elif test['type'] == 'language':
@@ -922,10 +932,14 @@ def create_app(settings=None):
             require(drive is not None, 'Drive not found.')
             tests = {kind: next((test for test in tx.state['sessions']
                                  if test['driveId'] == drive_id and test['type'] == kind), None)
-                     for kind in ('aptitude', 'language', 'prompt')}
+                     for kind in ('aptitude', 'sales', 'language', 'prompt')}
             titles = {'aptitude': 'Aptitude', 'gd': 'Group Discussion (GD)',
                       'language': 'Language & Reasoning', 'prompt': 'Prompt Engineering'}
             maximums = {'aptitude': 30, 'gd': 20, 'language': 25, 'prompt': 10}
+            if drive.get('role') == 'sales':
+                tests['aptitude'] = tests['sales']
+                titles['aptitude'] = 'Sales Aptitude'
+                maximums['aptitude'] = None
             sections = []
             names = []
             for kind in ('aptitude', 'gd', 'language', 'prompt'):
@@ -1083,6 +1097,7 @@ def create_app(settings=None):
         with store.transaction() as tx:
             test = test_required(tx, test_id)
             require(test['type'] != 'prompt', 'Prompt Engineering is evaluated separately.')
+            require(test['type'] != 'sales', 'Import Sales Aptitude marks from Excel.')
             a = next((a for a in tx.all_attempts(test_id) if a['id'] == data.get('attemptId')), None)
             q = next((q for q in test['questions'] if q['id'] == data.get('questionId')), None)
             require(a and q and a.get('submittedAt'), 'Submitted candidate/question not found.')
@@ -1109,6 +1124,45 @@ def create_app(settings=None):
             name = filename(drive['name'] + '_' + test['type'] + '_results') + '.xlsx'
         return send_file(io.BytesIO(payload), as_attachment=True, download_name=name,
                          mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+
+    @app.get('/api/admin/tests/<test_id>/sales-responses')
+    @admin
+    def export_sales_responses(test_id):
+        with store.transaction() as tx:
+            test = test_required(tx, test_id)
+            require(test['type'] == 'sales', 'Choose a Sales Aptitude test.')
+            tx.expire(test_id)
+            drive = next(d for d in tx.state['drives'] if d['id'] == test['driveId'])
+            candidates = [a for a in tx.all_attempts(test_id) if a.get('submittedAt')]
+            require(candidates, 'There are no submitted responses to export.')
+        payload = sales_workbook(drive, test['questions'], candidates)
+        return send_file(io.BytesIO(payload), as_attachment=True,
+                         download_name=filename(drive['name']) + '_sales_responses.xlsx',
+                         mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+
+    @app.post('/api/admin/tests/<test_id>/sales-marks')
+    @admin
+    def import_sales_marks(test_id):
+        upload = request.files.get('file')
+        require(upload is not None and upload.filename.lower().endswith('.xlsx'), 'Choose an .xlsx workbook.')
+        headers, records = read_sales_marks(upload.read())
+        with store.transaction() as tx:
+            test = test_required(tx, test_id)
+            require(test['type'] == 'sales', 'Choose a Sales Aptitude test.')
+            require(headers == sales_headers(test['questions']), 'Use the original exported column headings.')
+            drive = next(d for d in tx.state['drives'] if d['id'] == test['driveId'])
+            tx.expire(test_id)
+            candidates = {student_key(a['studentId']): a for a in tx.all_attempts(test_id) if a.get('submittedAt')}
+            updates = []
+            for key, (number, name, score) in records.items():
+                require(name == drive['name'], f'Wrong drive on row {number}.')
+                require(key in candidates, f'No submitted candidate matches the Student ID on row {number}.')
+                if score is not None:
+                    updates.append((candidates[key], score))
+            require(updates, 'Enter marks for at least one candidate.')
+            for candidate, score in updates:
+                candidate['salesScore'] = score
+            return jsonify(updated=len(updates), skipped=len(records) - len(updates))
 
     @app.get('/api/admin/tests/<test_id>/prompt-excel')
     @admin
