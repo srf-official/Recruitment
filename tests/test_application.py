@@ -72,6 +72,88 @@ class ApplicationTests(unittest.TestCase):
         response = self.put_state(current['state'], current['revision'])
         self.assertEqual(response.status_code, 200, response.json)
 
+    def test_sales_drive_written_assessment_and_marks_round_trip(self):
+        headers = {'X-CSRF-Token': self.csrf}
+        current = self.state()
+        self.assertEqual(current['state']['drives'][0]['role'], 'analytics')
+        questions = current['state']['questionSets']['sales']
+        self.assertEqual(len(questions), 5)
+        self.assertTrue(all(q['type'] == 'text' and not q['options'] for q in questions))
+        questions[0]['text'] += ' Edited.'
+        drive = uid()
+        current['state']['drives'].append({'id': drive, 'name': 'Sales drive', 'role': 'sales'})
+        self.assertEqual(self.put_state(current['state'], current['revision']).status_code, 200)
+        root = f'/api/admin/drives/{drive}'
+
+        def create(kind):
+            return self.admin.post(root + '/tests', json={'type': kind, 'availableAt': 1}, headers=headers)
+
+        self.assertEqual(create('aptitude').status_code, 400)
+        wrong_role = self.admin.post(f'/api/admin/drives/{self.drive}/tests',
+                                     json={'type': 'sales', 'availableAt': 1}, headers=headers)
+        self.assertEqual(wrong_role.status_code, 400)
+        tid = create('sales').json['testId']
+        admin = '/api/admin/tests/' + tid
+        url = '/api/candidate/' + tid
+        self.assertEqual(self.app.test_client().get(admin + '/sales-responses').status_code, 401)
+        ids = {}
+        for student in ('001', 'B2'):
+            client = self.app.test_client()
+            token = {'X-CSRF-Token': client.get('/api/auth/session').json['csrf']}
+            data = client.post(url + '/start', json={'name': 'Student', 'studentId': student}, headers=token).json['test']
+            self.assertEqual(data['durationMinutes'], 30)
+            self.assertEqual(data['availableAt'], 1)
+            self.assertEqual(data['questions'][0]['text'], questions[0]['text'])
+            ids[student] = data['attempts'][0]['id']
+            answers = {questions[0]['id']: '=written answer', questions[1]['id']: 'word ' * 551}
+            payload = {'sequence': 1, 'responses': answers, 'submit': True}
+            self.assertEqual(client.post(url + '/answer', json=payload, headers=token).status_code, 400)
+            answers[questions[1]['id']] = 'word ' * 550
+            result = client.post(url + '/answer', json=payload, headers=token)
+            self.assertEqual(result.status_code, 200, result.json)
+            self.assertNotIn('salesScore', result.json['test']['attempts'][0])
+
+        def shortlist(**data):
+            return self.admin.post(admin + '/shortlist', json=data, headers=headers).json['changed']
+
+        self.assertEqual(shortlist(value=True), 0)
+        book = load_workbook(io.BytesIO(self.admin.get(admin + '/sales-responses').data))
+        sheet = book.active
+        self.assertEqual(list(sheet.values)[0], ('Drive name', 'Student name', 'Student ID',
+                                                  *(q['text'] for q in questions), 'Marks'))
+        self.assertEqual(sheet.max_row, 3)
+        self.assertEqual(sheet['D2'].data_type, 's')
+        self.assertEqual(sheet['D2'].value, '=written answer')
+        self.assertIsNone(sheet['I2'].value)
+
+        def upload():
+            stream = io.BytesIO()
+            book.save(stream)
+            stream.seek(0)
+            return self.admin.post(admin + '/sales-marks', data={'file': (stream, 'marks.xlsx')}, headers=headers)
+
+        sheet['C2'], sheet['C3'] = 'b2', 'B2'
+        sheet['I2'], sheet['I3'] = 18.5, 0
+        self.assertEqual(upload().status_code, 400)
+        self.assertEqual(shortlist(value=True), 0)
+        sheet['C3'] = '001'
+        self.assertEqual(upload().json['updated'], 2)
+        sheet['I2'] = None
+        self.assertEqual(upload().json['skipped'], 1)
+        self.assertEqual(shortlist(columnFilters={'marks': {'op': 'gte', 'value': 18}}, value=True), 1)
+        self.assertEqual(shortlist(attemptIds=[ids['001']], value=True), 1)
+        self.assertEqual(shortlist(attemptIds=[ids['001']], value=False), 1)
+        session = next(s for s in self.state()['state']['sessions'] if s['id'] == tid)
+        self.assertEqual({a['studentId']: (a['salesScore'], a['shortlisted']) for a in session['attempts']},
+                         {'B2': (18.5, True), '001': (0, False)})
+        self.assertEqual(self.admin.post(root + '/gd/pools', json={'poolSize': 7}, headers=headers).status_code, 200)
+        report = self.admin.get(root + '/candidate-responses?studentId=B2').json['sections'][0]
+        self.assertEqual((report['title'], report['score']), ('Sales Aptitude', 18.5))
+        self.assertEqual(create('prompt').status_code, 200)
+        later = create('language').json['testId']
+        identity = client.post('/api/candidate/' + later + '/identity', json={'studentId': '001'}, headers=token)
+        self.assertEqual(identity.json['name'], 'Student')
+
     def test_default_shuffle_settings_persist_with_legacy_locked_questions(self):
         with self.app.extensions['store'].transaction() as tx:
             old = tx.test(self.tests['aptitude'])['questions'][0]

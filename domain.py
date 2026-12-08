@@ -4,7 +4,36 @@ import math
 import re
 import unicodedata
 
-DURATIONS = {"aptitude": 15, "language": 20, "prompt": 30}
+DURATIONS = {"aptitude": 15, "language": 20, "prompt": 30, "sales": 30}
+FIRST_ROUNDS = {"aptitude", "sales"}
+SALES_QUESTIONS = (
+    ("Sell me this product\n"
+     "Imagine you are selling a water bottle that costs ₹1,000, while a regular water bottle costs ₹200. The customer believes both serve the same purpose.\n"
+     "How would you convince the customer to consider purchasing your product? You may assume reasonable product features."),
+    ("Handling price objections\n"
+     "A potential customer tells you:\n"
+     "“Your competitor is offering almost the same service at a 30% lower price. Why should I choose your company?”\n"
+     "Write your response to the customer without immediately offering a discount."),
+    ("Cold email to a potential client\n"
+     "You work for a company that helps businesses analyse their sales data and identify opportunities to increase revenue.\n"
+     "Write a short introductory email to the CEO of a retail company requesting a 15-minute meeting."),
+    ("Understanding customer needs\n"
+     "A restaurant owner approaches you and says:\n"
+     "“My business is not doing well. I need something that can help me increase my sales.”\n"
+     "Write five questions you would ask the owner before recommending a solution."),
+    ("Following up with an unresponsive customer\n"
+     "You had a promising meeting with a potential customer who expressed interest in your service. You shared a proposal, but the customer has not responded for two weeks despite a previous follow-up.\n"
+     "Write another follow-up message that encourages the customer to respond without sounding desperate or pushy."),
+)
+
+
+def default_sales_questions():
+    return questions_validated([
+        {"id": f"sales-{i}", "type": "text", "text": text}
+        for i, text in enumerate(SALES_QUESTIONS, 1)
+    ], "sales")
+
+
 FORMATS = {"single", "multiple", "boolean", "ranking", "matching", "text"}
 
 
@@ -81,7 +110,9 @@ def questions_validated(items, kind):
             require(type(v) in (int, float) and math.isfinite(v) and abs(v) <= 1000, "Invalid marks.")
             require(v >= 0 if field == "correctScore" else v <= 0, "Invalid marks range.")
             q[field] = v
-        if kind == "prompt":
+        if kind == "sales":
+            require(q["type"] == "text" and len(q["text"]) <= 32767, "Sales questions must be written prompts that fit in an Excel cell.")
+        if kind in {"prompt", "sales"}:
             q.update(type="text", options=[], key=[], correctScore=0, wrongScore=0)
         result.append(q)
     return result
@@ -135,6 +166,9 @@ def answered(q, value):
 
 
 def grade(questions, attempt):
+    if "salesScore" in attempt:
+        score = attempt["salesScore"]
+        return {"total": score, "pending": int(score is None), "results": []}
     if isinstance(attempt.get("importedScore"), (int, float)) and math.isfinite(attempt["importedScore"]):
         return {"total": round(attempt["importedScore"], 6), "pending": 0, "results": []}
     total, pending, results = 0, 0, []

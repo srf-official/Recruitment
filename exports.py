@@ -55,7 +55,7 @@ def response_column_filters(raw, test):
         except (ValueError, TypeError):
             require(False, 'Invalid column filters.')
     allowed = {'driveName', 'name', 'studentId', 'marks', 'minutes', 'shortlisted'}
-    allowed |= {'remarks'} if test['type'] == 'aptitude' else {'languageScore', 'reasoningScore'}
+    allowed |= {'remarks'} if test['type'] in {'aptitude', 'sales'} else {'languageScore', 'reasoningScore'}
     require(isinstance(raw, dict) and set(raw) <= allowed, 'Invalid column filters.')
     output = {}
     for key, value in raw.items():
@@ -92,7 +92,7 @@ def results_rows(test, attempts, minimum_marks=None, minimum_time=None, filters=
         if not all(matches(values[key]) for key, matches in columns.items()):
             continue
         output.append((a, g, elapsed))
-    return sorted(output, key=lambda row: (not bool(row[0].get('submittedAt')), -row[1]['total'], row[2] or 0))
+    return sorted(output, key=lambda row: (not bool(row[0].get('submittedAt')), row[1]['total'] is None, -(row[1]['total'] or 0), row[2] or 0))
 
 
 def language_parts(test, grading):
@@ -298,7 +298,8 @@ def final_excel(drive, rows):
     book = Workbook()
     sheet = book.active
     sheet.title = 'Final scores'
-    sheet.append(['Drive name', 'Candidate name', 'Student ID', 'Aptitude score', 'Shortlisted in Aptitude',
+    first = 'Sales Aptitude' if drive.get('role') == 'sales' else 'Aptitude'
+    sheet.append(['Drive name', 'Candidate name', 'Student ID', first + ' score', 'Shortlisted in ' + first,
                   'GD score (20)', 'GD recommend', 'GD evaluator', 'Language score (20)', 'Reasoning score (5)', 'Interview shortlisted',
                   'Interview remarks', 'Prompt Engineering score (10)', 'Interviewer', 'Interview comments', 'Final status'])
     for row in rows:
@@ -347,4 +348,23 @@ def prompt_workbook(drive, test, candidates):
             row[0].font = Font(bold=True, color='28544E')
             row[1].alignment = Alignment(vertical='top', wrap_text=True)
             sheet.row_dimensions[row[0].row].height = min(300, max(28, 15 * (str(row[1].value or '').count('\n') + len(str(row[1].value or '')) // 110 + 1)))
+    return workbook_bytes(book)
+
+def sales_headers(questions):
+    return ['Drive name', 'Student name', 'Student ID', *(q['text'] for q in questions), 'Marks']
+
+
+def sales_workbook(drive, questions, candidates):
+    book = Workbook()
+    sheet = book.active
+    sheet.title = 'Sales Aptitude'
+    sheet.append(sales_headers(questions))
+    for candidate in candidates:
+        answers = candidate.get('responses', {})
+        sheet.append([drive['name'], candidate['name'], candidate['studentId'],
+                      *(answers.get(q['id'], '') for q in questions), None])
+        sheet.cell(sheet.max_row, 3).number_format = '@'
+    style_sheet(sheet, [30, 26, 22] + [58] * len(questions) + [14])
+    sheet.freeze_panes = 'D2'
+    sheet.row_dimensions[1].height = 130
     return workbook_bytes(book)

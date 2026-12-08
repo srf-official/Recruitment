@@ -7,6 +7,8 @@ import json
 import time
 from contextlib import contextmanager
 
+from domain import default_sales_questions
+
 from sqlalchemy import (BigInteger, Column, Integer, MetaData, String, Table,
                         UnicodeText, UniqueConstraint, create_engine, event, select, update)
 from sqlalchemy.engine import make_url
@@ -91,6 +93,11 @@ class Store:
 class Transaction:
     def __init__(self, connection, state, version):
         self.connection, self.state, self.version = connection, state, version
+        # Supply defaults to older databases, including before the first admin save.
+        if "sales" not in state["questionSets"]:
+            state["questionSets"]["sales"] = default_sales_questions()
+        for drive in state["drives"]:
+            drive.setdefault("role", "analytics")
         self.original = copy.deepcopy(state)
         self.loaded = {}
 
