@@ -411,4 +411,6 @@ table.sales-maths{width:100%;table-layout:fixed;white-space:normal;margin-top:16
 .sales-maths th,.sales-maths td{padding:12px;vertical-align:top;border:1px solid #dce8eb}
 .sales-maths tbody th{background:white;text-transform:none;letter-spacing:normal;text-align:left}
 .sales-maths tbody label{font-size:14px;font-weight:400;line-height:1.55;overflow-wrap:anywhere}
-.sales-maths textarea{width:100%;min-width:0;min-height:80px;resize:vertical}
+.sales-maths tbody th,.sales-maths tbody td{padding-block:9px}
+.sales-maths textarea{display:block;width:100%;min-width:0;min-height:60px;resize:vertical}
+#salesFeedback:empty{margin:0}
