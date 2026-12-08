@@ -93,12 +93,13 @@ class Store:
 class Transaction:
     def __init__(self, connection, state, version):
         self.connection, self.state, self.version = connection, state, version
-        # Supply defaults to older databases, including before the first admin save.
-        if "sales" not in state["questionSets"]:
+        self.original = copy.deepcopy(state)
+        # Install the revised defaults once. Keep previous customizations and issued tests intact.
+        if "previousSalesDefaultsV1" not in state:
+            state["previousSalesDefaultsV1"] = state["questionSets"].get("sales", [])
             state["questionSets"]["sales"] = default_sales_questions()
         for drive in state["drives"]:
             drive.setdefault("role", "analytics")
-        self.original = copy.deepcopy(state)
         self.loaded = {}
 
     def test(self, test_id):
@@ -141,6 +142,7 @@ class Transaction:
 
     def export_state(self):
         output = copy.deepcopy(self.state)
+        output.pop("previousSalesDefaultsV1", None)
         for s in output["sessions"]:
             s["attempts"] = copy.deepcopy(self.all_attempts(s["id"]))
         return output

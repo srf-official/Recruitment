@@ -24,7 +24,7 @@ from sso import install_sso
 from configuration import update_configuration
 from exports import sales_headers, sales_workbook
 from response_import import read_sales_marks
-from domain import (DURATIONS, FIRST_ROUNDS, RuleError, clean_text, grade, require,
+from domain import (DURATIONS, FIRST_ROUNDS, sales_word_count, RuleError, clean_text, grade, require,
                     public_questions, responses_validated, student_key)
 from exports import excel, final_excel, filename, results_rows, words, gd_excel, language_parts, prompt_workbook, question_set_docx
 from store import Store, attempts, login_limits, now_ms
@@ -580,8 +580,8 @@ def create_app(settings=None):
                             responses[q['id']] = [permutation[v] for v in values]
                     a['responses'] = responses_validated(test['questions'], responses)
                     if test['type'] == 'sales':
-                        require(all(len(answer.split()) <= 550 and len(answer) <= 32767
-                                    for answer in a['responses'].values()), 'Shorten the response before saving.')
+                        require(all(sales_word_count(qid, answer) <= 550 and len(answer) <= 32767
+                                    for qid, answer in a['responses'].items()), 'Shorten the response before saving.')
                     a['sequence'] = sequence
                 if data.get('submit') is True:
                     a.update(submittedAt=now_ms(), reason='manual')
