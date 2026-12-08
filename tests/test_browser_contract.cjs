@@ -129,6 +129,7 @@ const run=code=>vm.runInContext(code,context);
  {id:'s4',driveId:'d1',type:'language',questions:[],attempts:[{id:'a4',name:'Candidate',studentId:'ID1',startedAt:5,submittedAt:6,shortlisted:true}]}];
  view='final';renderAdmin();`);
  assert(document.querySelector('#app').innerHTML.includes('Final scores'));
+ run("const actualDriveScores=combinedDriveScores");
  assert.equal(run("combinedDriveScores('d1').length"),1);
  assert.equal(run("gdSource('d1').type"),'language');
  assert.equal(run("gdShortlistedRoster('d1').length"),1);
@@ -388,7 +389,7 @@ const run=code=>vm.runInContext(code,context);
  assert(run("driveList()").includes('Open evaluation form'));
  assert(!run("driveList()").includes('Generate link for Language'));
  assert(!run("driveList()").includes('Generate link for Prompt'));
- run(`finalDriveCurrent='sales-drive';finalScoreFilters={};finalSelected=new Set();
+ run(`combinedDriveScores=actualDriveScores;finalDriveCurrent='sales-drive';finalScoreFilters={};finalSelected=new Set();
      state.drives[0].gd={pools:[{members:['a','b']}],candidates:{
        a:{name:'Eligible',studentId:'A'},b:{name:'Other',studentId:'B'}},
        scores:{a:{shortlisted:true},b:{shortlisted:false}}};
