@@ -339,39 +339,79 @@ async function openQaForm(id) {
         if (drive?.role !== 'sales') return toast('Choose a Sales Consultant drive.');
         const rows = qaCandidates(drive);
         if (!rows.length) return toast('Recommend at least one candidate in GD and save the pool first.');
-        const body = rows.map((row, i) => `<tr>
-            <td title="Student ID · ${esc(row.studentId)}">${esc(row.name)}</td>
-            <td><input id="qa-${i}" type="number" min="0" step="any" value="${row.score ?? ''}"
-                aria-label="Q/A marks for ${esc(row.name)} · ${esc(row.studentId)}"></td></tr>`).join('');
-        dialog('Q/A evaluation', `<p class="sub">${esc(drive.name)} · Recommended by GD</p>
-            <form id="qaForm"><table><thead><tr><th>Candidate name</th><th>Marks</th></tr></thead>
-            <tbody>${body}</tbody></table><p class="inline-error" id="qaError" role="alert"></p></form>`,
-            '<button onclick="modal.close()">Cancel</button><button class="primary" type="submit" form="qaForm" id="saveQa">Save marks</button>');
-        const form = document.querySelector('#qaForm');
-        form.onsubmit = async event => {
-            event.preventDefault();
+        const body = rows.map((row, i) => {
+            const student = esc(row.name + ' · ' + row.studentId);
+            return `<tr><td>${esc(row.name)}</td><td>${esc(row.studentId)}</td>
+                <td><input id="qa-${i}" type="number" min="0" step="any" value="${row.score ?? ''}"
+                    aria-label="Q/A marks for ${student}"></td>
+                <td><div class="status-editor">
+                    <button type="button" id="qa-save-${i}" class="status-icon" title="Save marks" aria-label="Save marks for ${student}"><svg viewBox="0 0 24 24"><path d="M4 3h13l4 4v14H3V3Zm3 0v7h10V3M7 21v-8h10v8"/></svg></button>
+                    <button type="button" id="qa-edit-${i}" class="status-icon" title="Edit marks" aria-label="Edit marks for ${student}"><svg viewBox="0 0 24 24"><path d="m4 16-1 5 5-1L21 7l-5-5L4 16Zm10-12 5 5"/></svg></button>
+                </div></td></tr>`;
+        }).join('');
+        dialog('Q/A evaluation', `<div id="qaForm"><table><thead><tr><th>Student name</th><th>Student ID</th><th>Q/A marks</th><th>Actions</th></tr></thead>
+            <tbody>${body}</tbody></table><p class="inline-error" id="qaError" role="alert"></p></div>`,
+            '<button onclick="modal.close()">Close</button><button class="primary" id="saveQa">Save all changes</button>', true);
+        const errorBox = document.querySelector('#qaError');
+        const saveAll = document.querySelector('#saveQa');
+        let busy = false;
+        const controls = rows.map((row, i) => ({
+            row, editing: row.score === null,
+            input: document.querySelector('#qa-' + i),
+            save: document.querySelector('#qa-save-' + i),
+            edit: document.querySelector('#qa-edit-' + i)
+        }));
+        function sync() {
+            saveAll.disabled = busy;
+            for (const c of controls) {
+                c.input.disabled = busy || !c.editing;
+                c.save.disabled = busy || !c.editing || (c.input.value === '' && c.row.score === null);
+                c.edit.disabled = busy || c.editing;
+            }
+        }
+        async function save(targets, closeAfter) {
+            if (busy) return;
+            errorBox.textContent = '';
             const changes = new Map();
-            rows.forEach((row, i) => {
-                const input = form.querySelector('#qa-' + i);
+            for (const {row, input, editing} of targets) {
+                if (!editing) continue;
+                if (!input.reportValidity()) return;
                 const score = input.value === '' ? null : input.valueAsNumber;
                 if (score !== row.score) changes.set(row.key, {previous: row.score, score});
-            });
-            if (!changes.size) return modal.close();
-            const button = document.querySelector('#saveQa');
-            button.disabled = true;
-            form.querySelectorAll('input').forEach(input => input.disabled = true);
-            try {
-                await api('/api/admin/drives/' + id + '/qa-scores', 'POST', {changes: Object.fromEntries(changes)});
-                await reloadAdmin();
-                if (form.isConnected) modal.close();
-                renderAdmin();
-                toast('Q/A marks saved.');
-            } catch (error) {
-                form.querySelectorAll('input').forEach(input => input.disabled = false);
-                form.querySelector('#qaError').textContent = error.message;
-                button.disabled = false;
             }
-        };
+            busy = true;
+            sync();
+            try {
+                if (changes.size) {
+                    await api('/api/admin/drives/' + id + '/qa-scores', 'POST', {changes: Object.fromEntries(changes)});
+                }
+                for (const c of targets) {
+                    if (changes.has(c.row.key)) c.row.score = changes.get(c.row.key).score;
+                    c.editing = c.row.score === null;
+                }
+                if (changes.size) {
+                    await reloadAdmin();
+                    renderAdmin();
+                    toast('Q/A marks saved.');
+                }
+                if (closeAfter && saveAll.isConnected) modal.close();
+            } catch (error) {
+                errorBox.textContent = error.message;
+            } finally {
+                busy = false;
+                sync();
+            }
+        }
+        for (const c of controls) {
+            c.input.oninput = sync;
+            c.input.onkeydown = event => {
+                if (event.key === 'Enter') { event.preventDefault(); c.save.click(); }
+            };
+            c.edit.onclick = () => { c.editing = true; sync(); c.input.focus(); };
+            c.save.onclick = () => save([c], false);
+        }
+        saveAll.onclick = () => save(controls, true);
+        sync();
     } catch (error) { handleError(error); }
 }
 
