@@ -391,3 +391,13 @@ button.candidate-review-action:hover{background:#ddd5f2;border-color:#b2a0d7}
     z-index: 2;
   }
 }
+
+.ready-grid.question-banks {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+}
+#salesAnswer {
+    width: 100%;
+    min-height: 220px;
+    margin-top: 8px;
+    resize: vertical;
+}

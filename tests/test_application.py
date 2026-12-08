@@ -89,6 +89,9 @@ class ApplicationTests(unittest.TestCase):
             return self.admin.post(root + '/tests', json={'type': kind, 'availableAt': 1}, headers=headers)
 
         self.assertEqual(create('aptitude').status_code, 400)
+        wrong_role = self.admin.post(f'/api/admin/drives/{self.drive}/tests',
+                                     json={'type': 'sales', 'availableAt': 1}, headers=headers)
+        self.assertEqual(wrong_role.status_code, 400)
         tid = create('sales').json['testId']
         admin = '/api/admin/tests/' + tid
         url = '/api/candidate/' + tid
@@ -135,6 +138,8 @@ class ApplicationTests(unittest.TestCase):
         self.assertEqual(shortlist(value=True), 0)
         sheet['C3'] = '001'
         self.assertEqual(upload().json['updated'], 2)
+        sheet['I2'] = None
+        self.assertEqual(upload().json['skipped'], 1)
         self.assertEqual(shortlist(columnFilters={'marks': {'op': 'gte', 'value': 18}}, value=True), 1)
         self.assertEqual(shortlist(attemptIds=[ids['001']], value=True), 1)
         self.assertEqual(shortlist(attemptIds=[ids['001']], value=False), 1)
@@ -144,6 +149,7 @@ class ApplicationTests(unittest.TestCase):
         self.assertEqual(self.admin.post(root + '/gd/pools', json={'poolSize': 7}, headers=headers).status_code, 200)
         report = self.admin.get(root + '/candidate-responses?studentId=B2').json['sections'][0]
         self.assertEqual((report['title'], report['score']), ('Sales Aptitude', 18.5))
+        self.assertEqual(create('prompt').status_code, 200)
         later = create('language').json['testId']
         identity = client.post('/api/candidate/' + later + '/identity', json={'studentId': '001'}, headers=token)
         self.assertEqual(identity.json['name'], 'Student')

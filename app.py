@@ -83,9 +83,11 @@ def create_app(settings=None):
             if problem:
                 return problem
             if request.method not in {'GET', 'HEAD', 'OPTIONS'}:
-                is_workbook = (request.path.startswith('/api/admin/drives/') and
-                                      request.path.endswith(('/aptitude/import', '/aptitude/responses-import'))) or (
-                                     request.path.startswith('/api/admin/tests/') and request.path.endswith('/sales-marks'))
+                is_workbook = (
+                    (request.path.startswith('/api/admin/drives/') and
+                     request.path.endswith(('/aptitude/import', '/aptitude/responses-import')))
+                    or (request.path.startswith('/api/admin/tests/') and request.path.endswith('/sales-marks'))
+                )
                 if request.mimetype != 'application/json' and not (is_workbook and request.mimetype == 'multipart/form-data'):
                     return jsonify(error='JSON request required.'), 415
                 expected = session.get('csrf')
@@ -486,7 +488,7 @@ def create_app(settings=None):
             require(test['type'] in {'language', 'prompt'}, 'Enter your name and student ID for Aptitude.')
             require(not test.get('closedAt'), 'This test has ended.')
             candidate = aptitude_identity(tx, test['driveId'], student)
-            require(candidate is not None, 'Student ID not found. Please enter the correct student ID used for Aptitude.')
+            require(candidate is not None, 'Student ID not found. Please enter the correct student ID used for the first round.')
             return jsonify(name=candidate['name'], studentId=candidate['studentId'])
 
     @app.get('/api/candidate/<test_id>')
@@ -511,7 +513,7 @@ def create_app(settings=None):
                 require(bool(name), 'Name is required.')
             else:
                 identity = aptitude_identity(tx, test['driveId'], student)
-                require(identity is not None, 'Student ID not found. Please enter the correct student ID used for Aptitude.')
+                require(identity is not None, 'Student ID not found. Please enter the correct student ID used for the first round.')
                 name, student = identity['name'], identity['studentId']
             tx.expire(test_id)
             require(not test.get('closedAt'), 'This test has ended.')
@@ -1024,7 +1026,7 @@ def create_app(settings=None):
                                       'score': result.get('score'), 'status': result.get('status')})
                 sections.append({'type': kind, 'title': titles[kind], 'maxScore': maximums[kind],
                                  'hasAttempt': True, 'submittedAt': attempt.get('submittedAt'),
-                                 'score': graded['total'], 'questions': questions})
+                                 'assessmentType': test['type'], 'score': graded['total'], 'questions': questions})
             name = next((candidate_name for candidate_name in names if candidate_name), '')
         return jsonify(driveName=drive.get('name', ''), name=name, studentId=student,
                        sections=sections, serverNow=now_ms())
