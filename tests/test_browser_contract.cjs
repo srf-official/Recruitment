@@ -465,5 +465,8 @@ const run=code=>vm.runInContext(code,context);
  assert.equal(run("currentQuiz().a.responses['sales-maths-v2']"),undefined);
  run("openResultsTable('sales-test')");
  assert(run("modal.innerHTML.includes('Import candidate marks') && modal.innerHTML.includes('Export candidate responses')"));
+ assert.equal(run('poolSizes(74,13).join()'),'13,13,12,12,12,12');
+ assert.equal(run('poolSizes(74,10).join()'),'10,10,9,9,9,9,9,9');
+ assert.equal(run('poolSizes(27,13).join()'),'9,9,9');
  console.log('PASS: production UI boots, persists admin changes through API, uses opaque links, starts candidates through server adapter, shows confirmation, and rejects stale polling updates.');
 })().catch(e=>{console.error(e);process.exitCode=1});

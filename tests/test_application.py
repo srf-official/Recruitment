@@ -822,6 +822,20 @@ class ApplicationTests(unittest.TestCase):
         self.assertFalse(stored['shortlisted'])
         self.assertEqual(stored['shortlistRemarks'], '')
 
+    def test_gd_balances_at_selected_maximum(self):
+        url = f'/api/admin/drives/{self.drive}/gd/pools'
+        headers = {'X-CSRF-Token': self.csrf}
+        self.assertEqual(self.admin.post(url, json={'poolSize': 14}, headers=headers).status_code, 400)
+        roster = [{'studentId': str(i), 'name': f'Student {i}', 'shortlisted': True, 'submittedAt': 1}
+                  for i in range(74)]
+        with patch('store.Transaction.all_attempts', return_value=roster):
+            for limit, expected in [(13, [13, 13, 12, 12, 12, 12]), (10, [10, 10] + [9] * 6)]:
+                result = self.admin.post(url, json={'poolSize': limit}, headers=headers)
+                self.assertEqual(result.status_code, 200, result.json)
+                pools = result.json['gd']['pools']
+                self.assertEqual([len(p['members']) for p in pools], expected)
+                self.assertCountEqual([k for p in pools for k in p['members']], map(str, range(74)))
+
     def test_gd_random_allocation_and_both_workbook_exports(self):
         from unittest.mock import patch
         headers = {'X-CSRF-Token': self.csrf}
