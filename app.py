@@ -697,7 +697,7 @@ def create_app(settings=None):
     @admin
     def generate_gd_pools(drive_id):
         data = request.get_json()
-        require(isinstance(data, dict) and type(data.get('poolSize')) is int and 1 <= data['poolSize'] <= 10, 'Pool size must be between 1 and 10.')
+        require(isinstance(data, dict) and type(data.get('poolSize')) is int and 1 <= data['poolSize'] <= 13, 'Pool size must be between 1 and 13.')
         with store.transaction() as tx:
             drive = next((d for d in tx.state['drives'] if d['id'] == drive_id), None)
             require(drive is not None, 'Drive not found.')
@@ -719,9 +719,7 @@ def create_app(settings=None):
             roster = list(selected.items())
             secrets.SystemRandom().shuffle(roster)
             require(bool(roster), 'No shortlisted candidates are available for GD pools.')
-            pool_count = max(1, len(roster) // data['poolSize'])
-            while math.ceil(len(roster) / pool_count) > 10:
-                pool_count += 1
+            pool_count = math.ceil(len(roster) / data['poolSize'])
             base, remainder = divmod(len(roster), pool_count)
             pools, offset = [], 0
             for index in range(pool_count):

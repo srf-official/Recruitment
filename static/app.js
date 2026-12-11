@@ -421,8 +421,7 @@ function gdRow(d) {
 }
 function poolSizes(candidateCount, requestedSize) {
     if (!candidateCount) return [];
-    let poolCount = Math.max(1, Math.floor(candidateCount / requestedSize));
-    while (Math.ceil(candidateCount / poolCount) > 10) poolCount++;
+    const poolCount = Math.ceil(candidateCount / requestedSize);
     const base = Math.floor(candidateCount / poolCount), remainder = candidateCount % poolCount;
     return Array.from({ length: poolCount }, (_, i) => base + (i < remainder ? 1 : 0));
 }
@@ -431,15 +430,15 @@ function askPoolSize(id) {
     if (!source) return toast('Add Aptitude results or create an Aptitude test first.');
     if (!roster.length) return toast('No shortlisted candidates are available for GD pools.');
     const sourceName = typeInfo(source.type).name;
-    dialog(drive?.gd ? 'Rebuild GD pools' : 'Generate GD pools', `<p class="sub">${roster.length} candidates shortlisted in ${sourceName}. A pool can never exceed 10 candidates.</p><div class="field"><label for="gdPoolSize">Target candidates per pool</label><input id="gdPoolSize" type="number" min="1" max="10" step="1" value="${drive?.gd?.poolSize || 7}"></div>`, `<button onclick="modal.close()">Cancel</button><button class="primary" onclick="previewGdPools('${id}')">Preview pools</button>`);
+    dialog(drive?.gd ? 'Rebuild GD pools' : 'Generate GD pools', `<p class="sub">${roster.length} candidates shortlisted in ${sourceName}. Choose a maximum of up to 13 candidates per pool.</p><div class="field"><label for="gdPoolSize">Maximum candidates per pool</label><input id="gdPoolSize" type="number" min="1" max="13" step="1" value="${drive?.gd?.poolSize || 7}"></div>`, `<button onclick="modal.close()">Cancel</button><button class="primary" onclick="previewGdPools('${id}')">Preview pools</button>`);
 }
 function previewGdPools(id) {
     const input = document.querySelector('#gdPoolSize'), poolSize = Number(input?.value), roster = gdShortlistedRoster(id), source = gdSource(id);
-    if (!Number.isInteger(poolSize) || poolSize < 1 || poolSize > 10) return toast('Pool size must be between 1 and 10.');
+    if (!Number.isInteger(poolSize) || poolSize < 1 || poolSize > 13) return toast('Pool size must be between 1 and 13.');
     if (!roster.length) return toast('No shortlisted candidates are available for GD pools.');
     const sizes = poolSizes(roster.length, poolSize);
     const rows = sizes.map((size, i) => `<div class="pool-preview-row"><b>Pool ${i < 26 ? String.fromCharCode(65 + i) : i + 1}</b><span>${size} candidates</span></div>`).join('');
-    dialog('Review GD pool allocation', `<p class="sub">${roster.length} candidates shortlisted in ${typeInfo(source.type).name} will be distributed randomly and evenly. No pool exceeds 10 candidates.</p><div class="pool-preview-list">${rows}</div>`, `<button onclick="askPoolSize('${id}')">Edit pool size</button><button onclick="modal.close()">Cancel</button><button class="primary" onclick="confirmGdPools('${id}',${poolSize})">Confirm and open pools</button>`);
+    dialog('Review GD pool allocation', `<p class="sub">${roster.length} candidates shortlisted in ${typeInfo(source.type).name} will be distributed randomly and evenly. Maximum per pool is ${poolSize}.</p><div class="pool-preview-list">${rows}</div>`, `<button onclick="askPoolSize('${id}')">Edit pool size</button><button onclick="modal.close()">Cancel</button><button class="primary" onclick="confirmGdPools('${id}',${poolSize})">Confirm and open pools</button>`);
 }
 async function confirmGdPools(id, poolSize) {
     try { const result = await api('/api/admin/drives/' + id + '/gd/pools', 'POST', { poolSize }); await reloadAdmin(); Object.keys(gdPoolDrafts).filter(k=>k.startsWith(id+':')).forEach(k=>delete gdPoolDrafts[k]); modal.close(); openGdPools(id); toast(`${result.candidateCount} shortlisted candidates assigned to ${result.gd.pools.length} GD pools.`); }
